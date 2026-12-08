@@ -616,4 +616,8 @@ contract Verifier {
 
     bytes32 constant CIRCUIT_DIGEST =
         0x05ad949adf220f71a8ff02752599a7ed74fa4f6c8a30222b1c3ac18b4c5c22a2;
+
+    // Number of uint256 words in the `proof` argument of verifyProof (8 for BN254, 16 for
+    // BLS12-381). Groth16VerifierExtension parses the proof data with it.
+    uint32 constant GROTH16_PROOF_WORDS = 8;
 }

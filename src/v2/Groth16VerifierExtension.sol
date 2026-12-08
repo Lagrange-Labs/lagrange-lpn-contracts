@@ -54,9 +54,13 @@ contract Groth16VerifierExtension is Verifier {
     // Maximum number of the placeholders
     uint32 constant MAX_NUM_PLACEHOLDERS = 5;
 
-    // The start uint256 offset of the public inputs in calldata.
-    // groth16_proof_number (8) + groth16_input_number (3)
-    uint32 constant PI_OFFSET = 11;
+    // Number of Groth16 public inputs: circuit digest, input hash, output hash.
+    uint32 constant GROTH16_INPUT_WORDS = 3;
+
+    // The start uint256 offset of the public inputs in calldata:
+    // groth16_proof_number (GROTH16_PROOF_WORDS, defined by the Verifier: 8 for BN254,
+    // 16 for BLS12-381) + groth16_input_number (3)
+    uint32 constant PI_OFFSET = GROTH16_PROOF_WORDS + GROTH16_INPUT_WORDS;
 
     // These values are aligned and each is an uint256.
     // Block hash uint256 position in the public inputs
@@ -91,7 +95,7 @@ contract Groth16VerifierExtension is Verifier {
         32 * (PI_REM_OFFSET - PI_OFFSET) + (REM_QUERY_OFFSET_POS + 1) * 4;
 
     // The processQuery function does the followings:
-    // 1. Parse the Groth16 proofs (8 uint256) and inputs (3 uint256) from the `data`
+    // 1. Parse the Groth16 proofs (GROTH16_PROOF_WORDS uint256) and inputs (3 uint256) from the `data`
     //    argument, and call `verifyProof` function for Groth16 verification.
     // 2. Calculate sha256 on the public inputs, and set the top 3 bits of this hash to 0.
     //    Then ensure this hash value equals to the last Groth16 input (groth16_inputs[2]).
@@ -123,14 +127,14 @@ contract Groth16VerifierExtension is Verifier {
         virtual
         returns (uint256[3] memory)
     {
-        uint256[8] memory proofs;
-        uint256[3] memory inputs;
+        uint256[GROTH16_PROOF_WORDS] memory proofs;
+        uint256[GROTH16_INPUT_WORDS] memory inputs;
 
-        for (uint32 i = 0; i < 8; ++i) {
+        for (uint32 i = 0; i < GROTH16_PROOF_WORDS; ++i) {
             proofs[i] = uint256(data[i]);
         }
-        for (uint32 i = 0; i < 3; ++i) {
-            inputs[i] = uint256(data[i + 8]);
+        for (uint32 i = 0; i < GROTH16_INPUT_WORDS; ++i) {
+            inputs[i] = uint256(data[i + GROTH16_PROOF_WORDS]);
         }
 
         // Ensure the sha256 hash equals to the last Groth16 input.
