@@ -104,6 +104,9 @@ contract IntegrationTest is BaseTest {
         vm.expectEmit();
         emit FeeCollector.NativeReceived(address(queryExecutor), GAS_FEE);
 
+        // Requests can only cover past blocks: move the chain past the requested range
+        vm.roll(END_BLOCK + 1);
+
         // Make request from client
         requestId = client.request{value: GAS_FEE}(
             QUERY_HASH,
