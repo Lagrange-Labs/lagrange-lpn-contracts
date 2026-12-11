@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
-import {Initializable} from
-    "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {Ownable2StepUpgradeable} from
-    "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    Ownable2StepUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVersioned} from "../interfaces/IVersioned.sol";
@@ -79,7 +81,9 @@ contract LAEscrow is Initializable, Ownable2StepUpgradeable, IVersioned {
         address user,
         NewEscrowAgreementParams calldata params
     ) external onlyOwner {
-        if (user == address(0)) revert ZeroAddress();
+        if (user == address(0)) {
+            revert ZeroAddress();
+        }
         if (params.paymentAmount == 0) revert InvalidAmount();
         if (params.rebateAmount == 0) revert InvalidAmount();
         if (params.durationDays == 0) revert InvalidConfig();
@@ -138,11 +142,9 @@ contract LAEscrow is Initializable, Ownable2StepUpgradeable, IVersioned {
         // If the contract's $LA balance is too low, transfer from treasury first
         uint256 contractBalance = LA_TOKEN.balanceOf(address(this));
         if (contractBalance < totalClaimable) {
-            if (
-                !LA_TOKEN.transferFrom(
+            if (!LA_TOKEN.transferFrom(
                     TREASURY, address(this), totalClaimable - contractBalance
-                )
-            ) revert TransferFailed();
+                )) revert TransferFailed();
         }
 
         // Transfer $LA tokens to the user
@@ -229,15 +231,13 @@ contract LAEscrow is Initializable, Ownable2StepUpgradeable, IVersioned {
             return 0;
         }
 
-        uint256 numDistributionsPassed = (
-            block.timestamp - agreement.activationDate
-        ) * uint256(agreement.numRebates) / agreementDuration;
+        uint256 numDistributionsPassed =
+            (block.timestamp - agreement.activationDate)
+                * uint256(agreement.numRebates) / agreementDuration;
 
         return agreement.activationDate
-            + (
-                (numDistributionsPassed + 1)
-                    * (agreementDuration / agreement.numRebates)
-            );
+            + ((numDistributionsPassed + 1)
+                * (agreementDuration / agreement.numRebates));
     }
 
     /// @notice Activates the escrow agreement for the user and transfers LA tokens to the contract
@@ -257,11 +257,9 @@ contract LAEscrow is Initializable, Ownable2StepUpgradeable, IVersioned {
         s_agreements[user].activationDate = uint32(block.timestamp);
 
         // Transfer LA tokens from caller (could differ from user)
-        if (
-            !LA_TOKEN.transferFrom(
+        if (!LA_TOKEN.transferFrom(
                 msg.sender, address(this), uint256(agreement.paymentAmount)
-            )
-        ) {
+            )) {
             revert TransferFailed();
         }
 
@@ -281,16 +279,14 @@ contract LAEscrow is Initializable, Ownable2StepUpgradeable, IVersioned {
         returns (bool, uint256, uint16)
     {
         bool isLastClaim = agreement.activationDate
-            + uint256(agreement.durationDays) * 1 days <= block.timestamp;
+                + uint256(agreement.durationDays) * 1 days <= block.timestamp;
 
         uint256 numClaimableRebates = isLastClaim
             ? agreement.numRebates - agreement.numRebatesClaimed
-            : (
-                (
-                    (block.timestamp - agreement.activationDate)
-                        * uint256(agreement.numRebates)
-                ) / (uint256(agreement.durationDays) * 1 days)
-            ) - agreement.numRebatesClaimed;
+            : (((block.timestamp - agreement.activationDate)
+                        * uint256(agreement.numRebates))
+                    / (uint256(agreement.durationDays) * 1 days))
+                - agreement.numRebatesClaimed;
 
         uint256 totalClaimable = numClaimableRebates * agreement.rebateAmount;
 

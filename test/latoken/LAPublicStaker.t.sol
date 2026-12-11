@@ -4,11 +4,13 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {TestERC20} from "../../src/mocks/TestERC20.sol";
 import {LAPublicStaker} from "../../src/latoken/LAPublicStaker.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable2Step.sol";
-import {Initializable} from
-    "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 import {console} from "forge-std/console.sol";
 
 contract LAPublicStakerTest is Test {
@@ -36,9 +38,7 @@ contract LAPublicStakerTest is Test {
 
         // Prepare initializer data
         LAPublicStaker.Config memory config = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 30,
-            stakeCap: 100_000 ether
+            apyPPT: 100, lockupPeriodDays: 30, stakeCap: 100_000 ether
         });
         bytes memory initData = abi.encodeWithSelector(
             LAPublicStaker.initialize.selector, owner, config
@@ -89,9 +89,7 @@ contract LAPublicStakerTest is Test {
 
     function test_Initialize_RevertsWhen_CalledAgain() public {
         LAPublicStaker.Config memory config = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 30,
-            stakeCap: 10_000 ether
+            apyPPT: 100, lockupPeriodDays: 30, stakeCap: 10_000 ether
         });
         vm.prank(owner);
         vm.expectRevert(Initializable.InvalidInitialization.selector);
@@ -102,9 +100,7 @@ contract LAPublicStakerTest is Test {
         LAPublicStaker implementation =
             new LAPublicStaker(address(laToken), treasury);
         LAPublicStaker.Config memory config = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 30,
-            stakeCap: 10_000 ether
+            apyPPT: 100, lockupPeriodDays: 30, stakeCap: 10_000 ether
         });
         vm.prank(owner);
         vm.expectRevert(Initializable.InvalidInitialization.selector);
@@ -122,9 +118,7 @@ contract LAPublicStakerTest is Test {
 
         // Change APY to 150 PPT (15% APY) and test again
         LAPublicStaker.Config memory newConfig = LAPublicStaker.Config({
-            apyPPT: 150,
-            lockupPeriodDays: 365,
-            stakeCap: 10_000 ether
+            apyPPT: 150, lockupPeriodDays: 365, stakeCap: 10_000 ether
         });
         vm.prank(owner);
         staker.setConfig(newConfig);
@@ -149,9 +143,7 @@ contract LAPublicStakerTest is Test {
 
         // Change lockup period to 60 days and test again
         LAPublicStaker.Config memory newConfig = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 60,
-            stakeCap: 10_000 ether
+            apyPPT: 100, lockupPeriodDays: 60, stakeCap: 10_000 ether
         });
         vm.prank(owner);
         staker.setConfig(newConfig);
@@ -260,9 +252,9 @@ contract LAPublicStakerTest is Test {
 
         // Get initial balances
         uint256 initialBalance = laToken.balanceOf(user1);
-        uint256 expectedClaim = (
-            stakeAmount1 + (stakeAmount1 * 100 * 30) / 365000
-        ) + (stakeAmount3 + (stakeAmount3 * 100 * 15) / 365000);
+        uint256 expectedClaim =
+            (stakeAmount1 + (stakeAmount1 * 100 * 30) / 365000)
+                + (stakeAmount3 + (stakeAmount3 * 100 * 15) / 365000);
 
         // Test getters
         assertEq(staker.hasClaimableRewards(user1), true);
@@ -272,9 +264,8 @@ contract LAPublicStakerTest is Test {
         );
         assertEq(
             staker.getTotalPendingRewards(user1),
-            (stakeAmount1 * 100 * 30) / 365000
-                + (stakeAmount2 * 100 * 100) / 365000
-                + (stakeAmount3 * 100 * 15) / 365000 // stake #3 is mature, so it has interest
+            (stakeAmount1 * 100 * 30) / 365000 + (stakeAmount2 * 100 * 100)
+                / 365000 + (stakeAmount3 * 100 * 15) / 365000 // stake #3 is mature, so it has interest
         );
 
         // Claim rewards
@@ -484,9 +475,7 @@ contract LAPublicStakerTest is Test {
 
         // Change lockup period to 15 days and stake again
         LAPublicStaker.Config memory shorterConfig = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 15,
-            stakeCap: 100_000 ether
+            apyPPT: 100, lockupPeriodDays: 15, stakeCap: 100_000 ether
         });
         vm.prank(owner);
         staker.setConfig(shorterConfig);
@@ -585,9 +574,7 @@ contract LAPublicStakerTest is Test {
 
     function test_SetConfig_NotOwner() public {
         LAPublicStaker.Config memory newConfig = LAPublicStaker.Config({
-            apyPPT: 200,
-            lockupPeriodDays: 60,
-            stakeCap: 10_000 ether
+            apyPPT: 200, lockupPeriodDays: 60, stakeCap: 10_000 ether
         });
 
         vm.prank(user1);
@@ -601,9 +588,7 @@ contract LAPublicStakerTest is Test {
 
     function test_SetConfig_RevertsWhen_ConfigIsInvalid() public {
         LAPublicStaker.Config memory invalidConfig = LAPublicStaker.Config({
-            apyPPT: 0,
-            lockupPeriodDays: 30,
-            stakeCap: 10_000 ether
+            apyPPT: 0, lockupPeriodDays: 30, stakeCap: 10_000 ether
         });
 
         vm.prank(owner);
@@ -611,9 +596,7 @@ contract LAPublicStakerTest is Test {
         staker.setConfig(invalidConfig);
 
         LAPublicStaker.Config memory invalidConfig2 = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 0,
-            stakeCap: 10_000 ether
+            apyPPT: 100, lockupPeriodDays: 0, stakeCap: 10_000 ether
         });
 
         vm.prank(owner);
@@ -621,9 +604,7 @@ contract LAPublicStakerTest is Test {
         staker.setConfig(invalidConfig2);
 
         LAPublicStaker.Config memory invalidConfig3 = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 0,
-            stakeCap: 0
+            apyPPT: 100, lockupPeriodDays: 0, stakeCap: 0
         });
 
         vm.prank(owner);
@@ -656,9 +637,7 @@ contract LAPublicStakerTest is Test {
     function test_EventEmissions() public {
         // Test ConfigSet event
         LAPublicStaker.Config memory newConfig = LAPublicStaker.Config({
-            apyPPT: 100,
-            lockupPeriodDays: 30,
-            stakeCap: 10_000 ether
+            apyPPT: 100, lockupPeriodDays: 30, stakeCap: 10_000 ether
         });
 
         vm.prank(owner);

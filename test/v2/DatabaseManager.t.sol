@@ -4,11 +4,15 @@ pragma solidity ^0.8.0;
 import {DatabaseManager} from "../../src/v2/DatabaseManager.sol";
 import {BaseTest} from "../BaseTest.t.sol";
 
-import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
-import {Initializable} from
-    "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    IAccessControl
+} from "@openzeppelin/contracts/access/IAccessControl.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 
 contract DatabaseManagerTest is BaseTest {
     DatabaseManager public implementation;
@@ -61,9 +65,7 @@ contract DatabaseManagerTest is BaseTest {
         dbManager.initialize(stranger);
     }
 
-    function test_Initialize_RevertsIf_CalledDirectlyOnImplementation()
-        public
-    {
+    function test_Initialize_RevertsIf_CalledDirectlyOnImplementation() public {
         vm.expectRevert(
             abi.encodeWithSelector(Initializable.InvalidInitialization.selector)
         );

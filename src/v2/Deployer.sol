@@ -5,8 +5,9 @@ import {LagrangeQueryRouter} from "./LagrangeQueryRouter.sol";
 import {QueryExecutor} from "./QueryExecutor.sol";
 import {DatabaseManager} from "./DatabaseManager.sol";
 import {FeeCollector} from "./FeeCollector.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {LPNClientV2Example} from "./client/LPNClientV2Example.sol";
 
 /// @title Deployer
@@ -65,9 +66,8 @@ contract Deployer {
         );
 
         // Initialize Router, sets default queryExecutor
-        LagrangeQueryRouter(address(routerProxy)).initialize(
-            engMultisig, queryExecutor
-        );
+        LagrangeQueryRouter(address(routerProxy))
+            .initialize(engMultisig, queryExecutor);
 
         // Deploy LPNClientV2Example
         LPNClientV2Example lpnClientExample =

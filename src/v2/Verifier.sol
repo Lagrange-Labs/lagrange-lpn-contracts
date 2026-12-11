@@ -439,28 +439,40 @@ contract Verifier {
             s := calldataload(input)
             mstore(add(g, 0x40), s)
             success := and(success, lt(s, R))
-            success :=
-                and(success, staticcall(gas(), PRECOMPILE_MUL, g, 0x60, g, 0x40))
-            success :=
-                and(success, staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40))
+            success := and(
+                success,
+                staticcall(gas(), PRECOMPILE_MUL, g, 0x60, g, 0x40)
+            )
+            success := and(
+                success,
+                staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40)
+            )
             mstore(g, PUB_1_X)
             mstore(add(g, 0x20), PUB_1_Y)
             s := calldataload(add(input, 32))
             mstore(add(g, 0x40), s)
             success := and(success, lt(s, R))
-            success :=
-                and(success, staticcall(gas(), PRECOMPILE_MUL, g, 0x60, g, 0x40))
-            success :=
-                and(success, staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40))
+            success := and(
+                success,
+                staticcall(gas(), PRECOMPILE_MUL, g, 0x60, g, 0x40)
+            )
+            success := and(
+                success,
+                staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40)
+            )
             mstore(g, PUB_2_X)
             mstore(add(g, 0x20), PUB_2_Y)
             s := calldataload(add(input, 64))
             mstore(add(g, 0x40), s)
             success := and(success, lt(s, R))
-            success :=
-                and(success, staticcall(gas(), PRECOMPILE_MUL, g, 0x60, g, 0x40))
-            success :=
-                and(success, staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40))
+            success := and(
+                success,
+                staticcall(gas(), PRECOMPILE_MUL, g, 0x60, g, 0x40)
+            )
+            success := and(
+                success,
+                staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40)
+            )
             x := mload(f)
             y := mload(add(f, 0x20))
         }
@@ -545,8 +557,14 @@ contract Verifier {
         bool success;
         uint256[1] memory output;
         assembly ("memory-safe") {
-            success :=
-                staticcall(gas(), PRECOMPILE_VERIFY, pairings, 0x300, output, 0x20)
+            success := staticcall(
+                gas(),
+                PRECOMPILE_VERIFY,
+                pairings,
+                0x300,
+                output,
+                0x20
+            )
         }
         if (!success || output[0] != 1) {
             // Either proof or verification key invalid.
@@ -616,4 +634,8 @@ contract Verifier {
 
     bytes32 constant CIRCUIT_DIGEST =
         0x05ad949adf220f71a8ff02752599a7ed74fa4f6c8a30222b1c3ac18b4c5c22a2;
+
+    // Number of uint256 words in the `proof` argument of verifyProof (8 for BN254, 16 for
+    // BLS12-381). Groth16VerifierExtension parses the proof data with it.
+    uint32 constant GROTH16_PROOF_WORDS = 8;
 }

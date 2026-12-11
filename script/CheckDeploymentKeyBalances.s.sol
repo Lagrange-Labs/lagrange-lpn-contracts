@@ -7,11 +7,7 @@ import {ChainConnections} from "./utils/ChainConnections.sol";
 import {Environments} from "./utils/Environments.sol";
 
 /// @dev Script to check the balance of the deployment key on all configured chains
-contract CheckDeploymentKeyBalances is
-    Script,
-    ChainConnections,
-    Environments
-{
+contract CheckDeploymentKeyBalances is Script, ChainConnections, Environments {
     // Address to check balances for
     address constant DEPLOYER_ADDRESS =
         0x48211415Fc3e48b1aC5389fdDD4c1755783F6199;

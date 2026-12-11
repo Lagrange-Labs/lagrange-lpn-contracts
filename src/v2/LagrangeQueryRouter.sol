@@ -7,13 +7,16 @@ import {IQueryExecutor} from "./interfaces/IQueryExecutor.sol";
 import {QueryOutput} from "./Groth16VerifierExtension.sol";
 import {IVersioned} from "../interfaces/IVersioned.sol";
 
-import {Initializable} from
-    "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {Ownable2StepUpgradeable} from
-    "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    Ownable2StepUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
 import {ILPNClient} from "./interfaces/ILPNClient.sol";
-import {EnumerableSet} from
-    "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
+import {
+    EnumerableSet
+} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 
 /// @title LagrangeQueryRouter
 /// @notice Routes requests and responses to the appropriate QueryExecutor contract
@@ -236,9 +239,8 @@ contract LagrangeQueryRouter is
     function registerQuery(bytes32 hash, bytes32 tableID, string calldata sql)
         external
     {
-        IDatabaseManager(s_defaultQueryExecutor.getDBManager()).registerQuery(
-            hash, tableID, sql
-        );
+        IDatabaseManager(s_defaultQueryExecutor.getDBManager())
+            .registerQuery(hash, tableID, sql);
     }
 
     /// @notice Returns the fee for a query

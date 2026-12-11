@@ -11,12 +11,15 @@ import {
     QueryErrorCode
 } from "../../src/v2/Groth16VerifierExtension.sol";
 
-import {Initializable} from
-    "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {OwnableUpgradeable} from
-    "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    OwnableUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 
 contract LagrangeQueryRouterTest is BaseTest {
     LagrangeQueryRouter public implementation;
@@ -146,9 +149,7 @@ contract LagrangeQueryRouterTest is BaseTest {
         router.initialize(stranger, IQueryExecutor(executor));
     }
 
-    function test_Initialize_RevertsIf_CalledDirectlyOnImplementation()
-        public
-    {
+    function test_Initialize_RevertsIf_CalledDirectlyOnImplementation() public {
         vm.expectRevert(
             abi.encodeWithSelector(Initializable.InvalidInitialization.selector)
         );

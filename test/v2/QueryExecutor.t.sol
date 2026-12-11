@@ -2,8 +2,9 @@
 pragma solidity 0.8.25;
 
 import {BaseTest} from "../BaseTest.t.sol";
-import {QueryExecutorTestHelper} from
-    "./test_helpers/QueryExecutorTestHelper.sol";
+import {
+    QueryExecutorTestHelper
+} from "./test_helpers/QueryExecutorTestHelper.sol";
 import {QueryExecutor} from "../../src/v2/QueryExecutor.sol";
 import {
     QueryInput,
@@ -64,9 +65,7 @@ contract QueryExecutorTest is BaseTest {
         vm.deal(stranger, 1 ether);
 
         PLACEHOLDERS = [
-            bytes32(uint256(123)),
-            bytes32(uint256(987)),
-            bytes32(uint256(999))
+            bytes32(uint256(123)), bytes32(uint256(987)), bytes32(uint256(999))
         ];
 
         RESPONSE_DATA =
@@ -149,6 +148,62 @@ contract QueryExecutorTest is BaseTest {
             owner, router, dbManager, feeCollector, config
         );
         assertTrue(exec.SUPPORTS_L1_BLOCKDATA());
+        // Anvil: a local L1
+        imitateChain(31337);
+        exec = new QueryExecutorTestHelper(
+            owner, router, dbManager, feeCollector, config
+        );
+        assertTrue(exec.SUPPORTS_L1_BLOCKDATA());
+        // Local development chain: a local L1
+        imitateChain(1337);
+        exec = new QueryExecutorTestHelper(
+            owner, router, dbManager, feeCollector, config
+        );
+        assertTrue(exec.SUPPORTS_L1_BLOCKDATA());
+    }
+
+    /// @notice On a local chain, a request is proven against the chain's own latest block,
+    /// as on Ethereum, rather than getting the CANARY placeholder.
+    function test_Request_LocalChain_UsesOwnBlocks() public {
+        imitateChain(31337);
+        QueryExecutorTestHelper exec = new QueryExecutorTestHelper(
+            owner, router, dbManager, feeCollector, config
+        );
+        uint256 fee = exec.getFee(
+            QUERY_HASH,
+            CALLBACK_GAS_LIMIT,
+            TEST_END_BLOCK - TEST_START_BLOCK + 1
+        );
+
+        vm.expectEmit(false, true, true, true); // IDs are pseudo-random so don't test it
+        emit QueryExecutor.NewRequest(
+            0,
+            QUERY_HASH,
+            client,
+            PLACEHOLDERS,
+            TEST_START_BLOCK,
+            TEST_END_BLOCK,
+            10,
+            100,
+            fee,
+            block.number - 1
+        );
+
+        vm.prank(router);
+        uint256 id = exec.request{value: fee}(
+            client,
+            QUERY_HASH,
+            CALLBACK_GAS_LIMIT,
+            PLACEHOLDERS,
+            TEST_START_BLOCK,
+            TEST_END_BLOCK,
+            10,
+            100
+        );
+
+        QueryExecutor.QueryRequest memory request = exec.getRequest(id);
+        assertEq(request.input.blockHash, blockhash(block.number - 1));
+        assertNotEq(request.input.blockHash, bytes32(0));
     }
 
     function test_Request_Success() public {
