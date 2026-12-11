@@ -36,7 +36,7 @@ contract QueryExecutor is
     struct Config {
         uint8 protocolFeePPT; // an optional fraction of the gas & query fee to charge for the protocol (in parts per thousand)
         uint16 baseFeePercentage; // the percentage of the current base fee to use for fulfillment gas price
-            // should be close to 100 for chains with low gas price volatility
+        // should be close to 100 for chains with low gas price volatility
         uint24 verificationGas; // the static gas cost of verifying the snark and other accounting logic
         uint24 queryPricePerBlock; // the price of a query per block
         uint24 protocolFeeFixed; // an optional fixed fee to charge for the protocol, in wei
@@ -315,19 +315,13 @@ contract QueryExecutor is
         //                   + blockRange * queryPricePerBlock
         //                 ) * (1 + protocolFeePercent)
         //                 + flatFee
-        return (
-            (
-                (
-                    (
-                        (
-                            block.basefee * config.baseFeePercentage
-                                * (config.verificationGas + callbackGasLimit)
-                        ) / 100
-                            + (config.queryPricePerBlock * blockRange * 1 gwei)
-                    ) * (1_000 + config.protocolFeePPT)
-                ) / 1_000
-            ) + config.protocolFeeFixed
-        );
+        return (((((block.basefee
+                                * config.baseFeePercentage
+                                * (config.verificationGas + callbackGasLimit))
+                            / 100
+                            + (config.queryPricePerBlock * blockRange * 1 gwei))
+                        * (1_000 + config.protocolFeePPT))
+                    / 1_000) + config.protocolFeeFixed);
     }
 
     /// @notice Private function to validate the query range

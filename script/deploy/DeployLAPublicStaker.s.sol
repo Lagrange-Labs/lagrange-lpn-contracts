@@ -3,8 +3,9 @@ pragma solidity 0.8.25;
 
 import {DeploymentUtils} from "../utils/DeploymentUtils.sol";
 import {LAPublicStaker} from "../../src/latoken/LAPublicStaker.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {console} from "forge-std/console.sol";
 import {Vm} from "forge-std/Vm.sol";

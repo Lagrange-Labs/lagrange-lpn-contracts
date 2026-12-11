@@ -2,8 +2,9 @@
 pragma solidity 0.8.25;
 
 import {BaseTest} from "../BaseTest.t.sol";
-import {QueryExecutorTestHelper} from
-    "./test_helpers/QueryExecutorTestHelper.sol";
+import {
+    QueryExecutorTestHelper
+} from "./test_helpers/QueryExecutorTestHelper.sol";
 import {QueryExecutor} from "../../src/v2/QueryExecutor.sol";
 import {
     QueryInput,
@@ -64,9 +65,7 @@ contract QueryExecutorTest is BaseTest {
         vm.deal(stranger, 1 ether);
 
         PLACEHOLDERS = [
-            bytes32(uint256(123)),
-            bytes32(uint256(987)),
-            bytes32(uint256(999))
+            bytes32(uint256(123)), bytes32(uint256(987)), bytes32(uint256(999))
         ];
 
         RESPONSE_DATA =

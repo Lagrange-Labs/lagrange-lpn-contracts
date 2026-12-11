@@ -11,6 +11,5 @@ interface ILPNClient {
     /// @notice Callback function called by the LPNRegistry contract.
     /// @param requestId The ID of the request.
     /// @param result The result of the request.
-    function lpnCallback(uint256 requestId, QueryOutput memory result)
-        external;
+    function lpnCallback(uint256 requestId, QueryOutput memory result) external;
 }

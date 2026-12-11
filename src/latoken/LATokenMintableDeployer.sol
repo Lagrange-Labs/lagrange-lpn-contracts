@@ -2,8 +2,9 @@
 pragma solidity 0.8.25;
 
 import {LATokenMintable} from "./LATokenMintable.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 
 /// @title LATokenMintableDeployer
 /// @notice Deploys and configures the mintable LA token with a proxy in a single transaction

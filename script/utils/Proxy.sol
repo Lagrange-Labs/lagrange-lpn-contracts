@@ -2,8 +2,9 @@
 pragma solidity 0.8.25;
 
 import {Vm} from "forge-std/Vm.sol";
-import {ProxyAdmin} from
-    "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
+import {
+    ProxyAdmin
+} from "@openzeppelin/contracts/proxy/transparent/ProxyAdmin.sol";
 
 // EIP-1967 implementation slot
 bytes32 constant IMPLEMENTATION_SLOT =

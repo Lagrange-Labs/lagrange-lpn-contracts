@@ -302,9 +302,7 @@ contract Groth16VerifierExtension is Verifier {
         }
 
         QueryOutput memory output = QueryOutput({
-            totalMatchedRows: totalMatchedRows,
-            rows: rows,
-            error: error
+            totalMatchedRows: totalMatchedRows, rows: rows, error: error
         });
 
         return output;

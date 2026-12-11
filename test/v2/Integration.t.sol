@@ -2,8 +2,9 @@
 pragma solidity 0.8.25;
 
 import {BaseTest} from "../BaseTest.t.sol";
-import {DeployerTestHelper as Deployer} from
-    "./test_helpers/DeployerTestHelper.sol";
+import {
+    DeployerTestHelper as Deployer
+} from "./test_helpers/DeployerTestHelper.sol";
 import {LagrangeQueryRouter} from "../../src/v2/LagrangeQueryRouter.sol";
 import {DatabaseManager} from "../../src/v2/DatabaseManager.sol";
 import {QueryExecutor} from "../../src/v2/QueryExecutor.sol";
