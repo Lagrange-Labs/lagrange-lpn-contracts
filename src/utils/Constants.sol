@@ -96,6 +96,13 @@ function isLocal() view returns (bool) {
     return block.chainid == LOCAL || block.chainid == ANVIL;
 }
 
+/// @notice Returns true if the current chain is an L1 whose own blocks are the L1 blocks:
+/// Ethereum networks and local development chains.
+/// @return isL1Chain True if the chain is Ethereum or a local development chain.
+function isL1() view returns (bool) {
+    return isEthereum() || isLocal();
+}
+
 /// @notice Returns true if the current chain is a supported testnet.
 /// @return isTestnetChain True if `block.chainid` matches one of the known testnet chain IDs.
 function isTestnet() view returns (bool) {
@@ -127,9 +134,9 @@ function isMainnet() view returns (bool) {
 /// @dev NOTE that Scroll plans to add blockhash/block number support in a future hardfork
 /// https://github.com/scroll-tech/scroll-contracts/issues/66
 /// @notice Returns true if the current chain supports L1 block data access.
-/// @return supports True if the chain is Ethereum or OP Stack.
+/// @return supports True if the chain is an L1 (see isL1) or OP Stack.
 function supportsL1BlockData() view returns (bool) {
-    return isEthereum() || isOPStack();
+    return isL1() || isOPStack();
 }
 
 /// @notice Returns true if the provided list contains the current `block.chainid`.

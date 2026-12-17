@@ -5,13 +5,18 @@ import {BaseTest} from "../BaseTest.t.sol"; // TODO
 import {LATokenBase} from "../../src/latoken/LATokenBase.sol";
 import {LATokenMintable} from "../../src/latoken/LATokenMintable.sol";
 
-import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
-import {Initializable} from
-    "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
-import {ILayerZeroEndpointV2} from
-    "@layerzerolabs/oapp-evm/contracts/oapp/interfaces/IOAppCore.sol";
+import {
+    IAccessControl
+} from "@openzeppelin/contracts/access/IAccessControl.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    ILayerZeroEndpointV2
+} from "@layerzerolabs/oapp-evm/contracts/oapp/interfaces/IOAppCore.sol";
 
 contract LATokenMintableTest is BaseTest {
     LATokenMintable public implementation;
@@ -47,8 +52,7 @@ contract LATokenMintableTest is BaseTest {
 
         peers.push(
             LATokenBase.Peer({
-                endpointID: ENDPOINT_ID,
-                peerAddress: PEER_ADDRESS
+                endpointID: ENDPOINT_ID, peerAddress: PEER_ADDRESS
             })
         );
 
@@ -314,8 +318,9 @@ contract LATokenMintableTest is BaseTest {
             )
         );
 
-        bytes32 digest =
-            keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
+        bytes32 digest = keccak256(
+            abi.encodePacked("\x19\x01", domainSeparator, structHash)
+        );
 
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(privateKey, digest);
 

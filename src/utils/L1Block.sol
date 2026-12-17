@@ -5,14 +5,14 @@ import {IOptimismL1Block} from "../interfaces/IOptimismL1Block.sol";
 import {
     CANARY,
     OP_STACK_L1_BLOCK_PREDEPLOY_ADDR,
-    isEthereum,
+    isL1,
     isOPStack
 } from "./Constants.sol";
 
 /// @notice Gets the latest blockhash on the *L1* chain.
 /// @return The blockhash
 function L1BlockHash() view returns (bytes32) {
-    if (isEthereum()) {
+    if (isL1()) {
         // cannont calculate blockhash for a pending block, we can only lookup the blockhash of
         // the latest confirmed block
         return blockhash(block.number - 1);
@@ -28,7 +28,7 @@ function L1BlockHash() view returns (bytes32) {
 /// @notice Gets the latest block number on the *L1* chain.
 /// @return The block number
 function L1BlockNumber() view returns (uint256) {
-    if (isEthereum()) {
+    if (isL1()) {
         // block.number is the "pending" block, not actually the tip of the chain,
         // see comment on blockhash above
         return block.number - 1;

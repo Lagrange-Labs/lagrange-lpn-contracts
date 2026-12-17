@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
-import {Initializable} from
-    "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import {Ownable2StepUpgradeable} from
-    "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {
+    Ownable2StepUpgradeable
+} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IVersioned} from "../interfaces/IVersioned.sol";
@@ -15,11 +17,7 @@ import {IVersioned} from "../interfaces/IVersioned.sol";
 /// @dev This contract is optimized for flexibility of configuration, by allowing
 /// the owner to change the APY, lockup period, and stake cap at any point.
 /// @dev This contract allows with $LA to stake
-contract LAPublicStaker is
-    Initializable,
-    Ownable2StepUpgradeable,
-    IVersioned
-{
+contract LAPublicStaker is Initializable, Ownable2StepUpgradeable, IVersioned {
     struct Config {
         uint16 apyPPT; // APY in parts per thousand (1% = 10)
         uint16 lockupPeriodDays; // Lockup period in days
@@ -118,15 +116,17 @@ contract LAPublicStaker is
             revert InvalidAmount();
         }
 
-        s_userStakes[msg.sender].positions.push(
-            StakePosition({
-                amountStaked: uint96(amount),
-                rewardsOwed: uint96(rewardsOwed),
-                matureDate: uint48(
-                    block.timestamp + (uint256(state.lockupPeriodDays) * 1 days)
-                )
-            })
-        );
+        s_userStakes[msg.sender].positions
+            .push(
+                StakePosition({
+                    amountStaked: uint96(amount),
+                    rewardsOwed: uint96(rewardsOwed),
+                    matureDate: uint48(
+                        block.timestamp
+                            + (uint256(state.lockupPeriodDays) * 1 days)
+                    )
+                })
+            );
 
         // Transfer LA tokens from user
         if (!LA_TOKEN.transferFrom(msg.sender, address(this), uint256(amount)))
@@ -172,11 +172,9 @@ contract LAPublicStaker is
         // If the contract's $LA balance is too low, transfer from treasury first
         uint256 contractBalance = LA_TOKEN.balanceOf(address(this));
         if (contractBalance < totalClaimable) {
-            if (
-                !LA_TOKEN.transferFrom(
+            if (!LA_TOKEN.transferFrom(
                     TREASURY, address(this), totalClaimable - contractBalance
-                )
-            ) revert TransferFailed();
+                )) revert TransferFailed();
         }
 
         // Transfer $LA tokens to the user
@@ -253,7 +251,8 @@ contract LAPublicStaker is
         for (uint256 i = s_userStakes[user].offset; i < length; ++i) {
             if (
                 s_userStakes[user].positions[i].amountStaked > 0
-                    && s_userStakes[user].positions[i].matureDate <= block.timestamp
+                    && s_userStakes[user].positions[i].matureDate
+                        <= block.timestamp
             ) {
                 return true;
             }
@@ -277,7 +276,7 @@ contract LAPublicStaker is
         for (uint256 i = offset; i < length; ++i) {
             if (s_userStakes[user].positions[i].matureDate <= block.timestamp) {
                 total += s_userStakes[user].positions[i].amountStaked
-                    + s_userStakes[user].positions[i].rewardsOwed;
+                + s_userStakes[user].positions[i].rewardsOwed;
             }
         }
 
@@ -327,7 +326,7 @@ contract LAPublicStaker is
         for (uint256 i = offset; i < length; ++i) {
             if (s_userStakes[user].positions[i].matureDate == nextPayoutDate) {
                 total += s_userStakes[user].positions[i].amountStaked
-                    + s_userStakes[user].positions[i].rewardsOwed;
+                + s_userStakes[user].positions[i].rewardsOwed;
             }
         }
 
@@ -370,18 +369,14 @@ contract LAPublicStaker is
     /// @notice Gets the total amount of pending payouts for a user
     /// @param user The address of the user to check
     /// @return uint256 The total amount of pending payouts
-    function getTotalPendingPayout(address user)
-        public
-        view
-        returns (uint256)
-    {
+    function getTotalPendingPayout(address user) public view returns (uint256) {
         uint256 offset = s_userStakes[user].offset;
         uint256 length = s_userStakes[user].positions.length;
 
         uint256 total;
         for (uint256 i = offset; i < length; ++i) {
             total += s_userStakes[user].positions[i].rewardsOwed
-                + s_userStakes[user].positions[i].amountStaked;
+            + s_userStakes[user].positions[i].amountStaked;
         }
         return total;
     }

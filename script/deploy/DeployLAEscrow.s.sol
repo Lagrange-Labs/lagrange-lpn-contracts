@@ -3,8 +3,9 @@ pragma solidity 0.8.25;
 
 import {DeploymentUtils} from "../utils/DeploymentUtils.sol";
 import {LAEscrow} from "../../src/latoken/LAEscrow.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin-contracts-5.2.0/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin-contracts-5.2.0/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {console} from "forge-std/console.sol";
 import {Vm} from "forge-std/Vm.sol";
 

@@ -55,9 +55,10 @@ contract DeployLPNV2Contracts is DeploymentUtils {
             deployment.feeCollector,
             deployment.queryExecutor,
             deployment.lpnClientExample
-        ) = abi.decode(
-            lastEntry.data, (address, address, address, address, address)
-        );
+        ) =
+            abi.decode(
+                lastEntry.data, (address, address, address, address, address)
+            );
 
         // Get implementation and admin addresses from proxies
         deployment.routerImplementation =
@@ -122,7 +123,9 @@ contract DeployLPNV2Contracts is DeploymentUtils {
             )
         );
         console.log(
-            string.concat(unicode"📝 Deployment addresses written to ", filePath)
+            string.concat(
+                unicode"📝 Deployment addresses written to ", filePath
+            )
         );
     }
 }

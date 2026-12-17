@@ -4,11 +4,13 @@ pragma solidity ^0.8.20;
 import {BaseTest} from "../BaseTest.t.sol";
 import {TestERC20} from "../../src/mocks/TestERC20.sol";
 import {LAEscrow} from "../../src/latoken/LAEscrow.sol";
-import {TransparentUpgradeableProxy} from
-    "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
+import {
+    TransparentUpgradeableProxy
+} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable2Step.sol";
-import {Initializable} from
-    "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {
+    Initializable
+} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 
 contract LAEscrowTest is BaseTest {
     LAEscrow public implementation;
@@ -105,13 +107,13 @@ contract LAEscrowTest is BaseTest {
     // ------------------------------------------------------------
 
     function test_CreateAgreement_Success() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 10 ether,
-            durationDays: 30,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 10 ether,
+                durationDays: 30,
+                numRebates: 12
+            });
 
         vm.prank(owner);
         vm.expectEmit(true, true, true, true);
@@ -139,13 +141,13 @@ contract LAEscrowTest is BaseTest {
     }
 
     function test_CreateAgreement_RevertsWhen_NotOwner() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 10 ether,
-            durationDays: 30,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 10 ether,
+                durationDays: 30,
+                numRebates: 12
+            });
 
         vm.prank(user1);
         vm.expectRevert(
@@ -157,13 +159,13 @@ contract LAEscrowTest is BaseTest {
     }
 
     function test_CreateAgreement_RevertsWhen_UserIsZeroAddress() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 10 ether,
-            durationDays: 30,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 10 ether,
+                durationDays: 30,
+                numRebates: 12
+            });
 
         vm.prank(owner);
         vm.expectRevert(LAEscrow.ZeroAddress.selector);
@@ -171,13 +173,13 @@ contract LAEscrowTest is BaseTest {
     }
 
     function test_CreateAgreement_RevertsWhen_PaymentAmountIsZero() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 0,
-            rebateAmount: 10 ether,
-            durationDays: 30,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 0,
+                rebateAmount: 10 ether,
+                durationDays: 30,
+                numRebates: 12
+            });
 
         vm.prank(owner);
         vm.expectRevert(LAEscrow.InvalidAmount.selector);
@@ -185,13 +187,13 @@ contract LAEscrowTest is BaseTest {
     }
 
     function test_CreateAgreement_RevertsWhen_RebateAmountIsZero() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 0,
-            durationDays: 30,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 0,
+                durationDays: 30,
+                numRebates: 12
+            });
 
         vm.prank(owner);
         vm.expectRevert(LAEscrow.InvalidAmount.selector);
@@ -199,13 +201,13 @@ contract LAEscrowTest is BaseTest {
     }
 
     function test_CreateAgreement_RevertsWhen_DurationDaysIsZero() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 10 ether,
-            durationDays: 0,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 10 ether,
+                durationDays: 0,
+                numRebates: 12
+            });
 
         vm.prank(owner);
         vm.expectRevert(LAEscrow.InvalidConfig.selector);
@@ -213,13 +215,13 @@ contract LAEscrowTest is BaseTest {
     }
 
     function test_CreateAgreement_RevertsWhen_NumRebatesIsZero() public {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 10 ether,
-            durationDays: 30,
-            numRebates: 0
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 10 ether,
+                durationDays: 30,
+                numRebates: 0
+            });
 
         vm.prank(owner);
         vm.expectRevert(LAEscrow.InvalidConfig.selector);
@@ -229,13 +231,13 @@ contract LAEscrowTest is BaseTest {
     function test_CreateAgreement_RevertsWhen_AgreementAlreadyExists() public {
         _createAndActivateAgreement(user1, 100 ether, 10 ether, 30, 12);
 
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 100 ether,
-            rebateAmount: 10 ether,
-            durationDays: 30,
-            numRebates: 12
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 100 ether,
+                rebateAmount: 10 ether,
+                durationDays: 30,
+                numRebates: 12
+            });
 
         vm.prank(owner);
         vm.expectRevert(LAEscrow.AgreementAlreadyExists.selector);
@@ -329,9 +331,7 @@ contract LAEscrowTest is BaseTest {
         escrow.activateAgreement(user1);
     }
 
-    function test_ActivateAgreementForUser_TransferFromCaller_NotUser()
-        public
-    {
+    function test_ActivateAgreementForUser_TransferFromCaller_NotUser() public {
         _createAgreementForUser(user3, 150 ether, 15 ether, 45, 9);
 
         uint256 initialUserBalance = laToken.balanceOf(user3);
@@ -385,9 +385,7 @@ contract LAEscrowTest is BaseTest {
         escrow.activateAgreement();
     }
 
-    function test_ActivateAgreement_RevertsWhen_InsufficientAllowance()
-        public
-    {
+    function test_ActivateAgreement_RevertsWhen_InsufficientAllowance() public {
         _createAgreementForUser(user1, 100 ether, 10 ether, 30, 12);
 
         // Revoke approval
@@ -679,13 +677,13 @@ contract LAEscrowTest is BaseTest {
         assertEq(agreement.paymentAmount, 0);
 
         // Create new agreement for same user
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: 150 ether,
-            rebateAmount: 15 ether,
-            durationDays: 45,
-            numRebates: 18
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: 150 ether,
+                rebateAmount: 15 ether,
+                durationDays: 45,
+                numRebates: 18
+            });
 
         vm.prank(owner);
         escrow.createAgreement(user1, params);
@@ -727,10 +725,7 @@ contract LAEscrowTest is BaseTest {
         assertTrue(escrow.hasClaimableRebates(user1));
     }
 
-    function test_HasClaimableRebates_ReturnsFalseForNonExistent()
-        public
-        view
-    {
+    function test_HasClaimableRebates_ReturnsFalseForNonExistent() public view {
         assertFalse(escrow.hasClaimableRebates(user1));
     }
 
@@ -823,13 +818,13 @@ contract LAEscrowTest is BaseTest {
         uint16 durationDays,
         uint16 numRebates
     ) internal {
-        LAEscrow.NewEscrowAgreementParams memory params = LAEscrow
-            .NewEscrowAgreementParams({
-            paymentAmount: paymentAmount,
-            rebateAmount: rebateAmount,
-            durationDays: durationDays,
-            numRebates: numRebates
-        });
+        LAEscrow.NewEscrowAgreementParams memory params =
+            LAEscrow.NewEscrowAgreementParams({
+                paymentAmount: paymentAmount,
+                rebateAmount: rebateAmount,
+                durationDays: durationDays,
+                numRebates: numRebates
+            });
 
         vm.prank(owner);
         escrow.createAgreement(user, params);

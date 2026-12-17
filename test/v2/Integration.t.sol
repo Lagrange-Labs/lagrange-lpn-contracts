@@ -2,8 +2,9 @@
 pragma solidity 0.8.25;
 
 import {BaseTest} from "../BaseTest.t.sol";
-import {DeployerTestHelper as Deployer} from
-    "./test_helpers/DeployerTestHelper.sol";
+import {
+    DeployerTestHelper as Deployer
+} from "./test_helpers/DeployerTestHelper.sol";
 import {LagrangeQueryRouter} from "../../src/v2/LagrangeQueryRouter.sol";
 import {DatabaseManager} from "../../src/v2/DatabaseManager.sol";
 import {QueryExecutor} from "../../src/v2/QueryExecutor.sol";
@@ -103,6 +104,9 @@ contract IntegrationTest is BaseTest {
         // Expect fee collector to receive GAS_FEE
         vm.expectEmit();
         emit FeeCollector.NativeReceived(address(queryExecutor), GAS_FEE);
+
+        // Requests can only cover past blocks: move the chain past the requested range
+        vm.roll(END_BLOCK + 1);
 
         // Make request from client
         requestId = client.request{value: GAS_FEE}(

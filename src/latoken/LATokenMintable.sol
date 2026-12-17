@@ -60,10 +60,8 @@ contract LATokenMintable is LATokenBase {
         MintableStorage storage $ = _getMintableStorage();
         uint256 timeElapsed = block.timestamp - DEPLOYMENT_DATETIME;
         // 4% per year linearized: (supply * rate * seconds_elapsed) / (year_in_seconds * 10000)
-        return (
-            (INITIAL_SUPPLY * ANNUAL_INFLATION_RATE_PPTT * timeElapsed)
-                / (365 days * 10000)
-        ) - $.lastMintCheckpoint;
+        return ((INITIAL_SUPPLY * ANNUAL_INFLATION_RATE_PPTT * timeElapsed)
+                / (365 days * 10000)) - $.lastMintCheckpoint;
     }
 
     /// @notice Mints tokens to a specified address
