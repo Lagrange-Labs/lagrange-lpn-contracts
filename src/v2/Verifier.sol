@@ -5,8 +5,9 @@ pragma solidity ^0.8.0;
 /// @title Groth16 verifier template.
 /// @author Remco Bloemen
 /// @notice Supports verifying Groth16 proofs. Proofs can be in uncompressed
-/// (256 bytes) and compressed (128 bytes) format. A view function is provided
-/// to compress proofs.
+/// (256 bytes + optional commitments) and compressed (128 bytes) format.
+/// Uncompressed proofs are passed as bytes calldata matching the output of
+/// MarshalSolidity(). A view function is provided to compress proofs.
 /// @notice See <https://2π.com/23/bn254-compression> for further explanation.
 contract Verifier {
     /// Some of the provided public input values are larger than the field modulus.
@@ -59,57 +60,57 @@ contract Verifier {
 
     // Groth16 alpha point in G1
     uint256 constant ALPHA_X =
-        810135448871874408292397180223713874572135135570365700308308452170650165057;
+        19000253980136608305139478116283324175974988094620913363093475565277704379923;
     uint256 constant ALPHA_Y =
-        2607295631864201886288384085150706084614348908026967861660674876839122201604;
+        16591696363084386111941929226591840878495324350220603028832730778899357506067;
 
     // Groth16 beta point in G2 in powers of i
     uint256 constant BETA_NEG_X_0 =
-        14166917269158642867733219066327895335211624957502593115449858100196395808424;
+        11255024054911319175140418624393102705435874163839379166802807681357683087143;
     uint256 constant BETA_NEG_X_1 =
-        5626180183400450646723949702330956784023118317224192826614491867110637128045;
+        5107522731381742729004869428691902202214517452822991176352286679776091223741;
     uint256 constant BETA_NEG_Y_0 =
-        14484613983598222250964293906748126741646441542935218904140857419150771603333;
+        9075555716665888063501890395549899020710877444959821879142080232103967092667;
     uint256 constant BETA_NEG_Y_1 =
-        3708209860581305880396762437072437902004461354203816571802695591700502969523;
+        5641463848023841108944633111262117311814400007739825561021302833826657458379;
 
     // Groth16 gamma point in G2 in powers of i
     uint256 constant GAMMA_NEG_X_0 =
-        12104724203179251545011186208711534891486406814923067233889451374892254095516;
+        13516103143841383783846535142590736342666130180591173096749592676748725923623;
     uint256 constant GAMMA_NEG_X_1 =
-        10357776489584037164357715956146154249473781905251342314177080999672195914660;
+        18226739698006663904358476018919644214126726498269680274568522744465147159843;
     uint256 constant GAMMA_NEG_Y_0 =
-        13363002098848690498241809591525498804295747175336932435055130317971898281840;
+        16729193789823817197966736090203964824405848069029084546008005064411424060350;
     uint256 constant GAMMA_NEG_Y_1 =
-        17296646598178863710862010967514467450930493389745557304905599910020782852975;
+        16045198836860242622171028107070126696549014158955737167032008924057432093391;
 
     // Groth16 delta point in G2 in powers of i
     uint256 constant DELTA_NEG_X_0 =
-        13226919771683087823113441953756609833242830578569775931647997673120207547041;
+        15127786808274409212320746261068957457625321202189224965881491050898492458827;
     uint256 constant DELTA_NEG_X_1 =
-        8132121163730421081942883096074222381718567614236597316787064481108685861189;
+        3100199575588609932724264098206419928214456317826799579365121689274618027153;
     uint256 constant DELTA_NEG_Y_0 =
-        11578046323317396215175430415896054730438613822036670229685092618583904029743;
+        14246952248800981954751679193756466576286193146478642037037667648947249640649;
     uint256 constant DELTA_NEG_Y_1 =
-        93453449807417607988269018990087725599500988194600659299574076722115655772;
+        6139470889585167497037698663655079342477580874609407399768519694310704757556;
 
     // Constant and public input points
     uint256 constant CONSTANT_X =
-        16374500139795868943574469510786350178452115259545797339143182798951271762840;
+        3601793353673068268397436197505576311725890623248141827176639239374635013085;
     uint256 constant CONSTANT_Y =
-        7060182615226579276993398902567475100536219501363926157406825631314853132877;
+        64530693252214747626965280475593985094852393724678302250204206773538930906;
     uint256 constant PUB_0_X =
-        1317588890581510052996750870000975305568504609476614466184743320001335546301;
+        860033824093851041637959580013339705367012010494090908830517236053161527020;
     uint256 constant PUB_0_Y =
-        21659285724508420657575043092997875514283503390313708619469119991484926454853;
+        20237948867548378862583379527365415224969022975302277173670933002440377145919;
     uint256 constant PUB_1_X =
-        14114355033210562463135266427035398737954826702977883217189167849204884283931;
+        1602153726734064538275548913366523250589650117359496229736559999826166327855;
     uint256 constant PUB_1_Y =
-        19239727004983981481176996075318890277481042369300794872113722523340003963204;
+        16955475846204827782595735020920816105786618011768188039443356113921465007325;
     uint256 constant PUB_2_X =
-        15991895832530270040547418213108174432348265639069710715467866217343802126764;
+        3280035353377985058915413662598572466307868096095186602338886688238140605712;
     uint256 constant PUB_2_Y =
-        10033280470464206544965761042305015861277657308996592013878956107657252232807;
+        1684744902607145190488342843500733259949695249645360083163759634755604038072;
 
     /// Negation in Fp.
     /// @notice Returns a number x such that a + x = 0 in Fp.
@@ -179,7 +180,7 @@ contract Verifier {
     }
 
     /// Square test in Fp.
-    /// @notice Returns wheter a number x exists such that x * x = a in Fp.
+    /// @notice Returns whether a number x exists such that x * x = a in Fp.
     /// @notice Will revert with InvalidProof() if the input is not a square
     /// or not reduced.
     /// @param a the square
@@ -195,7 +196,7 @@ contract Verifier {
     /// @notice Will revert with InvalidProof() if
     ///   * the input is not a square,
     ///   * the hint is incorrect, or
-    ///   * the input coefficents are not reduced.
+    ///   * the input coefficients are not reduced.
     /// @param a0 The real part of the input.
     /// @param a1 The imaginary part of the input.
     /// @param hint A hint which of two possible signs to pick in the equation.
@@ -425,6 +426,7 @@ contract Verifier {
         //       code-size is in the PUB_ constants.
         // ECMUL has input (x, y, scalar) and output (x', y').
         // ECADD has input (x1, y1, x2, y2) and output (x', y').
+        // We reduce commitments(if any) with constants as the first point argument to ECADD.
         // We call them such that ecmul output is already in the second point
         // argument to ECADD so we can have a tight loop.
         bool success = true;
@@ -473,6 +475,7 @@ contract Verifier {
                 success,
                 staticcall(gas(), PRECOMPILE_ADD, f, 0x80, f, 0x40)
             )
+
             x := mload(f)
             y := mload(add(f, 0x20))
         }
@@ -486,19 +489,39 @@ contract Verifier {
     /// Compress a proof.
     /// @notice Will revert with InvalidProof if the curve points are invalid,
     /// but does not verify the proof itself.
-    /// @param proof The uncompressed Groth16 proof. Elements are in the same order as for
-    /// verifyProof. I.e. Groth16 points (A, B, C) encoded as in EIP-197.
+    /// @param proof The uncompressed Groth16 proof. Points (A, B, C) encoded as in EIP-197
+    /// (256 bytes total).
     /// @return compressed The compressed proof. Elements are in the same order as for
     /// verifyCompressedProof. I.e. points (A, B, C) in compressed format.
-    function compressProof(uint256[8] calldata proof)
+    function compressProof(bytes calldata proof)
         public
         view
         returns (uint256[4] memory compressed)
     {
-        compressed[0] = compress_g1(proof[0], proof[1]);
-        (compressed[2], compressed[1]) =
-            compress_g2(proof[3], proof[2], proof[5], proof[4]);
-        compressed[3] = compress_g1(proof[6], proof[7]);
+        require(proof.length == 256, "invalid proof length");
+        uint256 a0;
+        uint256 a1;
+        assembly ("memory-safe") {
+            a0 := calldataload(proof.offset)
+            a1 := calldataload(add(proof.offset, 0x20))
+        }
+        compressed[0] = compress_g1(a0, a1);
+        assembly ("memory-safe") {
+            a0 := calldataload(add(proof.offset, 0x60))
+            a1 := calldataload(add(proof.offset, 0x40))
+        }
+        uint256 b0;
+        uint256 b1;
+        assembly ("memory-safe") {
+            b0 := calldataload(add(proof.offset, 0xa0))
+            b1 := calldataload(add(proof.offset, 0x80))
+        }
+        (compressed[2], compressed[1]) = compress_g2(a0, a1, b0, b1);
+        assembly ("memory-safe") {
+            a0 := calldataload(add(proof.offset, 0xc0))
+            a1 := calldataload(add(proof.offset, 0xe0))
+        }
+        compressed[3] = compress_g1(a0, a1);
     }
 
     /// Verify a Groth16 proof with compressed points.
@@ -514,62 +537,65 @@ contract Verifier {
         uint256[4] calldata compressedProof,
         uint256[3] calldata input
     ) public view {
-        (uint256 Ax, uint256 Ay) = decompress_g1(compressedProof[0]);
-        (uint256 Bx0, uint256 Bx1, uint256 By0, uint256 By1) =
-            decompress_g2(compressedProof[2], compressedProof[1]);
-        (uint256 Cx, uint256 Cy) = decompress_g1(compressedProof[3]);
-        (uint256 Lx, uint256 Ly) = publicInputMSM(input);
-
-        // Verify the pairing
-        // Note: The precompile expects the F2 coefficients in big-endian order.
-        // Note: The pairing precompile rejects unreduced values, so we won't check that here.
         uint256[24] memory pairings;
-        // e(A, B)
-        pairings[0] = Ax;
-        pairings[1] = Ay;
-        pairings[2] = Bx1;
-        pairings[3] = Bx0;
-        pairings[4] = By1;
-        pairings[5] = By0;
-        // e(C, -δ)
-        pairings[6] = Cx;
-        pairings[7] = Cy;
-        pairings[8] = DELTA_NEG_X_1;
-        pairings[9] = DELTA_NEG_X_0;
-        pairings[10] = DELTA_NEG_Y_1;
-        pairings[11] = DELTA_NEG_Y_0;
-        // e(α, -β)
-        pairings[12] = ALPHA_X;
-        pairings[13] = ALPHA_Y;
-        pairings[14] = BETA_NEG_X_1;
-        pairings[15] = BETA_NEG_X_0;
-        pairings[16] = BETA_NEG_Y_1;
-        pairings[17] = BETA_NEG_Y_0;
-        // e(L_pub, -γ)
-        pairings[18] = Lx;
-        pairings[19] = Ly;
-        pairings[20] = GAMMA_NEG_X_1;
-        pairings[21] = GAMMA_NEG_X_0;
-        pairings[22] = GAMMA_NEG_Y_1;
-        pairings[23] = GAMMA_NEG_Y_0;
 
-        // Check pairing equation.
-        bool success;
-        uint256[1] memory output;
-        assembly ("memory-safe") {
-            success := staticcall(
-                gas(),
-                PRECOMPILE_VERIFY,
-                pairings,
-                0x300,
-                output,
-                0x20
-            )
-        }
-        if (!success || output[0] != 1) {
-            // Either proof or verification key invalid.
-            // We assume the contract is correctly generated, so the verification key is valid.
-            revert ProofInvalid();
+        {
+            (uint256 Ax, uint256 Ay) = decompress_g1(compressedProof[0]);
+            (uint256 Bx0, uint256 Bx1, uint256 By0, uint256 By1) =
+                decompress_g2(compressedProof[2], compressedProof[1]);
+            (uint256 Cx, uint256 Cy) = decompress_g1(compressedProof[3]);
+            (uint256 Lx, uint256 Ly) = publicInputMSM(input);
+
+            // Verify the pairing
+            // Note: The precompile expects the F2 coefficients in big-endian order.
+            // Note: The pairing precompile rejects unreduced values, so we won't check that here.
+            // e(A, B)
+            pairings[0] = Ax;
+            pairings[1] = Ay;
+            pairings[2] = Bx1;
+            pairings[3] = Bx0;
+            pairings[4] = By1;
+            pairings[5] = By0;
+            // e(C, -δ)
+            pairings[6] = Cx;
+            pairings[7] = Cy;
+            pairings[8] = DELTA_NEG_X_1;
+            pairings[9] = DELTA_NEG_X_0;
+            pairings[10] = DELTA_NEG_Y_1;
+            pairings[11] = DELTA_NEG_Y_0;
+            // e(α, -β)
+            pairings[12] = ALPHA_X;
+            pairings[13] = ALPHA_Y;
+            pairings[14] = BETA_NEG_X_1;
+            pairings[15] = BETA_NEG_X_0;
+            pairings[16] = BETA_NEG_Y_1;
+            pairings[17] = BETA_NEG_Y_0;
+            // e(L_pub, -γ)
+            pairings[18] = Lx;
+            pairings[19] = Ly;
+            pairings[20] = GAMMA_NEG_X_1;
+            pairings[21] = GAMMA_NEG_X_0;
+            pairings[22] = GAMMA_NEG_Y_1;
+            pairings[23] = GAMMA_NEG_Y_0;
+
+            // Check pairing equation.
+            bool success;
+            uint256[1] memory output;
+            assembly ("memory-safe") {
+                success := staticcall(
+                    gas(),
+                    PRECOMPILE_VERIFY,
+                    pairings,
+                    0x300,
+                    output,
+                    0x20
+                )
+            }
+            if (!success || output[0] != 1) {
+                // Either proof or verification key invalid.
+                // We assume the contract is correctly generated, so the verification key is valid.
+                revert ProofInvalid();
+            }
         }
     }
 
@@ -578,26 +604,26 @@ contract Verifier {
     /// with PublicInputNotInField the public input is not reduced.
     /// @notice There is no return value. If the function does not revert, the
     /// proof was successfully verified.
-    /// @param proof the points (A, B, C) in EIP-197 format matching the output
-    /// of compressProof.
+    /// @param proof the serialized proof, containing the points (A, B, C) in EIP-197 format
+    /// (256 bytes total).
     /// @param input the public input field elements in the scalar field Fr.
     /// Elements must be reduced.
-    function verifyProof(uint256[8] calldata proof, uint256[3] calldata input)
+    function verifyProof(bytes calldata proof, uint256[3] calldata input)
         public
         view
     {
+        require(proof.length == 256, "invalid proof length");
         (uint256 x, uint256 y) = publicInputMSM(input);
 
         // Note: The precompile expects the F2 coefficients in big-endian order.
         // Note: The pairing precompile rejects unreduced values, so we won't check that here.
-
         bool success;
         assembly ("memory-safe") {
             let f := mload(0x40) // Free memory pointer.
 
             // Copy points (A, B, C) to memory. They are already in correct encoding.
             // This is pairing e(A, B) and G1 of e(C, -δ).
-            calldatacopy(f, proof, 0x100)
+            calldatacopy(f, proof.offset, 0x100)
 
             // Complete e(C, -δ) and write e(α, -β), e(L_pub, -γ) to memory.
             // OPT: This could be better done using a single codecopy, but
@@ -635,7 +661,5 @@ contract Verifier {
     bytes32 constant CIRCUIT_DIGEST =
         0x05ad949adf220f71a8ff02752599a7ed74fa4f6c8a30222b1c3ac18b4c5c22a2;
 
-    // Number of uint256 words in the `proof` argument of verifyProof (8 for BN254, 16 for
-    // BLS12-381). Groth16VerifierExtension parses the proof data with it.
     uint32 constant GROTH16_PROOF_WORDS = 8;
 }
