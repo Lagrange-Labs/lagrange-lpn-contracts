@@ -44,17 +44,15 @@ else
     wget -O $VERIFIER_EXTENSION_FILE $VERIFIER_EXTENSION_URL
 fi
 
-# Groth16VerifierExtension reads the proof size from the verifier's GROTH16_PROOF_WORDS (8 for
-# BN254, 16 for BLS12-381). Verifiers generated before it was introduced are all BN254 ones:
-# give them the BN254 value, before the contract's closing brace.
-if ! grep -q 'GROTH16_PROOF_WORDS' $VERIFIER_FILE; then
-    if [ "$(tail -n 1 $VERIFIER_FILE)" != "}" ]; then
-        echo "Verifier.sol has no GROTH16_PROOF_WORDS and does not end with the contract's closing brace"
-        exit 1
-    fi
-    echo "Verifier.sol has no GROTH16_PROOF_WORDS: adding the BN254 value (8)"
-    { sed '$d' $VERIFIER_FILE; printf '\n    uint32 constant GROTH16_PROOF_WORDS = 8;\n}\n'; } > $VERIFIER_FILE.tmp
-    mv $VERIFIER_FILE.tmp $VERIFIER_FILE
+# Groth16VerifierExtension passes the proof to verifyProof as bytes: its GROTH16_PROOF_WORDS
+# words (8 for BN254, 12 for BLS12-381), the interface of the verifiers gnark exports since
+# mapreduce-plonky2's gnark upgrade. Older verifiers (gnark v0.9: `uint256[8] proof`, no
+# GROTH16_PROOF_WORDS) cannot be used with it.
+if ! grep -q 'GROTH16_PROOF_WORDS' $VERIFIER_FILE \
+    || ! grep -Pzq 'function verifyProof\(\s*bytes calldata proof' $VERIFIER_FILE; then
+    echo "Error: Verifier.sol does not take the proof as bytes with GROTH16_PROOF_WORDS: it was"
+    echo "generated before mapreduce-plonky2's gnark upgrade. Regenerate the public parameters."
+    exit 1
 fi
 
 cp $VERIFIER_EXTENSION_FILE ./src/v2/Groth16VerifierExtension.sol
