@@ -7,11 +7,21 @@ exec 2>&1
 # get command line arguments
 ENV=$1
 PP_VERSION=$2
+# The curve of the network's Groth16 proofs (the relayer's GROTH16_CURVE): each curve has its own
+# public parameters folder, <PP_VERSION>/<CURVE>/, with its own verifier.
+CURVE=${3:-${GROTH16_CURVE:-bn254}}
 
 # validate arguments
 if [ -z "$ENV" ] || [ -z "$PP_VERSION" ]; then
     echo "Error: ENV and PP_VERSION are required"
-    echo "Usage: $0 <ENV> <PP_VERSION>"
+    echo "Usage: $0 <ENV> <PP_VERSION> [CURVE]"
+    echo "CURVE is bn254 or bls12_381, defaulting to \$GROTH16_CURVE, then to bn254"
+    exit 1
+fi
+
+# validate curve
+if [[ "$CURVE" != "bn254" && "$CURVE" != "bls12_381" ]]; then
+    echo "Error: Invalid curve '$CURVE'. Must be one of: bn254, bls12_381"
     exit 1
 fi
 
@@ -21,7 +31,7 @@ if [[ "$ENV" != "dev-0" && "$ENV" != "dev-1" && "$ENV" != "dev-2" && "$ENV" != "
     exit 1
 fi
 
-VERIFIER_SOL_URL="https://public-parameters.distributed-query.io/$PP_VERSION/groth16_assets/Verifier.sol"
+VERIFIER_SOL_URL="https://public-parameters.distributed-query.io/$PP_VERSION/$CURVE/groth16_assets/Verifier.sol"
 VERIFIER_EXTENSION_URL="https://raw.githubusercontent.com/Lagrange-Labs/mapreduce-plonky2/refs/heads/main/groth16-framework/test_data/Groth16VerifierExtension.sol"
 VERIFIER_FOLDER="./script/output/$ENV"
 VERIFIER_FILE=$VERIFIER_FOLDER/Verifier.sol.ignore
@@ -30,7 +40,7 @@ VERIFIER_EXTENSION_FILE=$VERIFIER_FOLDER/Groth16VerifierExtension.sol.ignore
 mkdir -p $VERIFIER_FOLDER
 
 # Local sources, used instead of the downloads when set, e.g. to deploy a verifier generated
-# by gen-params (its groth16_assets*/Verifier.sol, such as a BLS12-381 one) to a devnet:
+# by gen-params (its <version>/<curve>/groth16_assets/Verifier.sol) to a devnet:
 # - VERIFIER_SOL_PATH: the Verifier.sol to deploy
 # - VERIFIER_EXTENSION_PATH: the Groth16VerifierExtension.sol to deploy
 if [ -n "${VERIFIER_SOL_PATH:-}" ]; then
