@@ -61,9 +61,14 @@ just lintspec
 
 ## Deploy
 
+The deploy and update commands broadcast transactions.
+
 * Private key and Etherscan API key *must* be supplied as environment variables.
 * Set the appropriate `ENV` var: prod, test, or dev-X
-* Only 9/10 contracts will verify because the [Deployer](./src/v2/Deployer.sol) contract self-destructs.
+* Set `PP_VERSION` and `GROTH16_CURVE` (default `bn254`) to match the worker release.
+* Set `PROVING_PRICE_PER_BLOCK` in LA wei per block. Use `0` explicitly for free proving.
+* Set `LA_TOKEN_ADDRESS` for fresh deployments outside Ethereum mainnet and Anvil.
+  Mainnet uses the existing LA token and Anvil creates a `TestERC20`.
 * Ensure the RPC is configured for the chain you want to deploy to in foundry.toml
 * Note that md5 is a required system dependency, make sure you have it installed
 
@@ -76,19 +81,23 @@ just deploy-v2 [chain]
 
 ## Update
 
-To update the verifier contract on a dev environment, the command is:
+To replace the executor on a router that already supports LA fees, set the
+deployment variables above except `LA_TOKEN_ADDRESS`. The [executor configuration](script/QueryFeeConfig.sol)
+also requires `BASE_FEE_PERCENTAGE`, `VERIFICATION_GAS`, `PROTOCOL_FEE_PPT`,
+`PROTOCOL_FEE_FIXED` and `MAX_QUERY_RANGE`.
+
+The recipe requires a chain argument but broadcasts to **all chains selected by `ENV`**.
+Only `dev-0`, `dev-1` and `dev-3` switch the default executor automatically.
+On other networks, the router owner must call `setDefaultQueryExecutor`.
 
 ```bash
-export PRIVATE_KEY=<...>
-export ETHERSCAN_API_KEY=<...>
-export ENV=<dev-x/test/prod>
-just update-v2-executors
+just update-v2-executors [chain]
 ```
 
 ## Design
 
 See the following design docs:
-* [ZK-Coprocessor System Overview](docs/coprocessor-system-overview.md)
+* [ZK-Coprocessor System Overview](docs/coprocessor/SystemOverview.md)
 
 ## Credit - [Gnark](https://github.com/Consensys/gnark)
 We would like to thank and recognize Consensys and the gnark team for their work, which we use to generate a Solidity verifier for onchain verification of our proofs.

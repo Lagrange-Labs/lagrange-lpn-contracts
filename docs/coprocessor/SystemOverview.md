@@ -21,37 +21,33 @@ Some common ideas include:
 
 ## Fees
 
-The fee structure consists of three components:
+A V2 query has two fees, both collected when the client submits the request.
 
-1. **Gas Fee**: The fee the user pays for the fulfilment transaction. This fee covers the gas for verifying the proof and executing the user's callback.
-3. **Query Fee**: A variable fee that is based on the query length and complexity. In the first version of the protocol, this fee is constant for all queries but may change in the future. These fees pay for the prover's work.
-4. **Protocol Fees**: Optional fixed and percentage-based protocol fees
+* **ETH** covers proof verification, the client callback and any fixed or proportional protocol fees. `getFee(queryHash, callbackGasLimit, blockRange)` returns the required amount in wei. The quote can change with the block's base fee.
+* **LA** pays for proof generation. `getProvingFee(queryHash, blockRange)` returns `provingPricePerBlock * blockRange` in LA wei. The range includes both endpoints, so `blockRange = endBlock - startBlock + 1`. A query from block 100 through block 109 costs ten times the price per block.
 
-All fees are collected by the `FeeCollector` contract and can be withdrawn by authorized parties.
+The router quotes its default executor. For `requestTo`, obtain both quotes directly from the selected executor. Each executor has its own fee configuration.
+
+The executor's `FeeCollector` receives both payments. Only its owner can withdraw funds. Prover payouts are handled separately from query fee collection.
 
 ## Modularity & Upgradability
 
-The system is designed with modularity and upgradability in mind:
+The `LagrangeQueryRouter` and `DatabaseManager` use transparent proxies. The router proxy provides a stable address for requests and LA approvals when the executor changes. The database manager proxy preserves registered tables and queries across implementation upgrades.
 
-1. **Proxy Pattern**: Some contracts that are not expected to change often use the transparent proxy pattern (`LagrangeQueryRouter` and `DatabaseManager`). We use a proxy pattern for the router becasue we want the entrypoint to be immutable for clients. We use a proxy pattern for the database manager because it hold a lot of state that we don't want to migrate to a new contracts if changes are needed. The router is meant to be an incredibly basic pass-through contract that forwards requests to the `QueryExecutor`.
-
-2. **Component Separation**: Each major function has its own contract. This allows for individual component upgrades.
-   - Whenever zk circuits are updated, we deploy a new `QueryExecutor` and swap out the old one.
-   - The `FeeCollector` is an incredibly basic contract that just holds all the fees and allows for them to be withdrawn. This keeps the financial logic away from the complexity of the other contracts.
-   - The only contract we expect to never change is the `RouterPoxy`. This address we want to remain immutable.
+Changing the default `QueryExecutor` leaves the previous executor enabled. It can still accept requests through `requestTo` at its configured price. Pending responses also require the original executor, so complete them before disabling it.
 
 ## Architecture
 
-For every chain, we deploy a total of 8 contracts:
+The core system consists of eight contracts.
 
-1. `RouterProxy` - The main, immutable entrypoint for the system. Clients send requests and receive responses from this contract.
+1. `RouterProxy` - The entrypoint for client requests and callbacks, and the spender approved to collect LA.
 1. `Router` - The implementation contract for the `RouterProxy`.
 1. `RouterProxyAdmin` - The admin contract for the `RouterProxy`.
 1. `DatabaseManager` - The contract that reflects the state of the database that the LPN is indexing offchain. This is where new queries are registered.
 1. `DatabaseManagerProxy` - The proxy contract for the `DatabaseManager`.
 1. `DatabaseManagerProxyAdmin` - The admin contract for the `DatabaseManagerProxy`.
-1. `QueryExecutor` - The contract that validates query requests and groth16 response proofs.
-1. `FeeCollector` - A generic, central contract for collecting fees.
+1. `QueryExecutor` - Validates requests and Groth16 proofs, calculates both fees and forwards ETH.
+1. `FeeCollector` - Receives ETH and LA for the executor.
 
 ```mermaid
 ---
@@ -60,7 +56,6 @@ title: Architecture
 graph TD
     %% Router Components
     RPA[Router Proxy Admin] <--> RP[Router Proxy] --> RI[Router Impl]
-    
 
     %% Database Components
     DBPA[DB Proxy Admin] <--> DMP[Database Manager Proxy] --> DRI[Database Manager Impl]
@@ -73,47 +68,60 @@ graph TD
 
     %% Connections
     RP <--> QE
-    QE --> FC
+    QE -->|ETH| FC
+    RP -->|transferFrom| LA[LA Token]
+    LA -->|LA from client| FC
     QE --> DMP
 ```
 
 ## Request Flow
 
-1. A client sends a request to the `LagrangeQueryRouter`
-2. The `LagrangeQueryRouter` forwards the request to the default `QueryExecutor`
-3. The `QueryExecutor` does the following:
-   * Validates the request
-   * Confirms with the `DatabaseManager` that the query and table are active
-   * Confirms the fee paid is sufficient
-   * Forwards the fee to the `FeeCollector`
+1. The client obtains both quotes and approves the **router proxy** to spend the quoted LA amount on the token returned by `getLAToken()`. A zero proving fee requires no approval or token transfer.
+2. The client calls `request` with ETH. The router forwards the request and ETH to the default executor. `requestTo` selects a specific enabled executor instead.
+3. The executor validates the block range and confirms with the `DatabaseManager` that the query is active. It rejects insufficient ETH. Otherwise, it records the request and forwards all supplied ETH to its `FeeCollector`, including any excess.
+4. The executor emits `NewRequest` with the ETH amount in `fee` and the LA amount in the final field, `provingFee`. It returns `(requestId, provingFee)` to the router.
+5. The router transfers the proving fee directly from its caller to the same collector, emits `NewRequest(requestId, queryExecutor, client)` and returns `requestId`. If the LA transfer fails, the entire transaction reverts, including the request record, ETH transfer and events.
+
+When using [LPNClientV2Example](../../src/v2/client/LPNClientV2Example.sol), the user approves the example client. The client checks that the ETH payment exactly matches the current quote, pulls LA from the user and approves the router for that request's proving fee.
 
 ```mermaid
 ---
 title: Request Flow
 ---
-graph TD
-    %% Components
-    R[Router]
-    DBM[Database Manager]
-    QE[Query Executor]
-    FC[Fee Collector]
+sequenceDiagram
+    participant C as Client Contract
+    participant R as Router Proxy
+    participant QE as Query Executor
+    participant DBM as Database Manager
+    participant LA as LA Token
+    participant FC as Fee Collector
 
-    %% Request Flow
-    C[Client Contract] -- request() -->R
-    R --> QE
-    QE --$$$--> FC
-    QE --> DBM
-    DBM --> QE
+    C->>R: Get ETH and LA quotes
+    R->>QE: Get fees
+    QE-->>R: ETH and LA amounts
+    R-->>C: ETH and LA amounts
+    opt Nonzero proving fee
+        C->>LA: approve(routerProxy, provingFee)
+    end
+    C->>R: request with ETH
+    R->>QE: Forward request and ETH
+    QE->>DBM: isQueryActive(queryHash)
+    DBM-->>QE: Active
+    QE->>FC: Transfer all supplied ETH
+    QE-->>R: requestId, provingFee
+    opt Nonzero proving fee
+        R->>LA: transferFrom(client, feeCollector, provingFee)
+        Note over LA,FC: LA moves from the client to the collector
+    end
+    R-->>C: requestId
 ```
 
 ## Response Flow
 
-1. The Lagrange Relayer (offchain component) sends a response to the `LagrangeQueryRouter`
-2. The `LagrangeQueryRouter` forwards the response to the same `QueryExecutor` that the original request was sent to
-3. The `QueryExecutor` does the following:
-   * Validates the Groth16 proof
-   * Returns back to the `LagrangeQueryRouter`
-4. The `LagrangeQueryRouter` calls the client contract with the response data
+1. The Lagrange relayer sends the response to the router with the request ID and original executor address.
+2. The router checks that the executor is enabled and forwards the response to it.
+3. The executor verifies the Groth16 proof against the stored request and returns the result to the router.
+4. The router calls the client's `lpnCallback` and records whether it succeeded in `NewResponse`. A failed callback does not reverse the verified response or the fees collected at request time.
 
 ```mermaid
 ---
@@ -130,4 +138,4 @@ graph TD
     R --> QE
     QE --> R
     R -- lpnCallback() --> CL
-``` 
+```

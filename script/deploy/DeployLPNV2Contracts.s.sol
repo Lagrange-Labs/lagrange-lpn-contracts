@@ -2,6 +2,10 @@
 pragma solidity 0.8.25;
 
 import {getProxyImplementation, getProxyAdmin} from "../utils/Proxy.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {TestERC20} from "../../src/mocks/TestERC20.sol";
+import {ANVIL, ETH_MAINNET} from "../../src/utils/Constants.sol";
+import {MAINNET_LA, readProvingPrice} from "../QueryFeeConfig.sol";
 import {Deployer} from "../../src/v2/Deployer.sol";
 import {console} from "forge-std/console.sol";
 import {Vm} from "forge-std/Vm.sol";
@@ -26,6 +30,7 @@ contract DeployLPNV2Contracts is DeploymentUtils {
 
     /// @notice Deploys V2 contracts
     function run() external {
+        uint96 price = readProvingPrice();
         checkVerifier();
 
         console.log(unicode"🚀 Deploying V2 contracts");
@@ -34,7 +39,15 @@ contract DeployLPNV2Contracts is DeploymentUtils {
         vm.recordLogs();
 
         // Deploy all V2 contracts using the Deployer contract
-        new Deployer(getEngMultiSig(), getFinanceMultiSig());
+        IERC20 token;
+        if (block.chainid == ANVIL) {
+            token = new TestERC20();
+        } else if (block.chainid == ETH_MAINNET) {
+            token = IERC20(MAINNET_LA);
+        } else {
+            token = IERC20(vm.envAddress("LA_TOKEN_ADDRESS"));
+        }
+        new Deployer(getEngMultiSig(), getFinanceMultiSig(), token, price);
 
         // Capture emitted events from the Deployer to get contract addresses
         vm.stopBroadcast();
@@ -83,6 +96,8 @@ contract DeployLPNV2Contracts is DeploymentUtils {
             "DB Manager Proxy Admin: %s", deployment.dbManagerProxyAdmin
         );
         console.log("Fee Collector: %s", deployment.feeCollector);
+        console.log("LA Token: %s", address(token));
+        console.log("LA wei per block: %s", price);
         console.log("Query Executor: %s", deployment.queryExecutor);
         console.log("LPN Client Example: %s", deployment.lpnClientExample);
 
@@ -92,35 +107,22 @@ contract DeployLPNV2Contracts is DeploymentUtils {
         vm.createDir(outputDir, true);
         string memory filePath =
             string.concat(outputDir, "/coprocessor-v2-deployment.json");
-        vm.writeFile(
-            filePath,
-            string(
-                abi.encodePacked(
-                    "{\n",
-                    '  "routerProxy": "',
-                    vm.toString(deployment.routerProxy),
-                    '",\n',
-                    '  "routerImplementation": "',
-                    vm.toString(deployment.routerImplementation),
-                    '",\n',
-                    '  "dbManagerProxy": "',
-                    vm.toString(deployment.dbManagerProxy),
-                    '",\n',
-                    '  "dbManagerImplementation": "',
-                    vm.toString(deployment.dbManagerImplementation),
-                    '",\n',
-                    '  "feeCollector": "',
-                    vm.toString(deployment.feeCollector),
-                    '",\n',
-                    '  "queryExecutor": "',
-                    vm.toString(deployment.queryExecutor),
-                    '",\n',
-                    '  "lpnClientExample": "',
-                    vm.toString(deployment.lpnClientExample),
-                    '"\n',
-                    "}"
-                )
-            )
+        string memory key = "deployment";
+        vm.serializeAddress(key, "routerProxy", deployment.routerProxy);
+        vm.serializeAddress(
+            key, "routerImplementation", deployment.routerImplementation
+        );
+        vm.serializeAddress(key, "dbManagerProxy", deployment.dbManagerProxy);
+        vm.serializeAddress(
+            key, "dbManagerImplementation", deployment.dbManagerImplementation
+        );
+        vm.serializeAddress(key, "feeCollector", deployment.feeCollector);
+        vm.serializeAddress(key, "queryExecutor", deployment.queryExecutor);
+        vm.serializeAddress(
+            key, "lpnClientExample", deployment.lpnClientExample
+        );
+        vm.writeJson(
+            vm.serializeAddress(key, "laToken", address(token)), filePath
         );
         console.log(
             string.concat(

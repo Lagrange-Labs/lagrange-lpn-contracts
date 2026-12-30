@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {TestERC20} from "../../src/mocks/TestERC20.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {BaseTest} from "../BaseTest.t.sol";
 import {LagrangeQueryRouter} from "../../src/v2/LagrangeQueryRouter.sol";
 import {IDatabaseManager} from "../../src/v2/interfaces/IDatabaseManager.sol";
@@ -22,6 +24,7 @@ import {
 } from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 
 contract LagrangeQueryRouterTest is BaseTest {
+    TestERC20 public token;
     LagrangeQueryRouter public implementation;
     LagrangeQueryRouter public router;
     address public owner;
@@ -39,8 +42,8 @@ contract LagrangeQueryRouterTest is BaseTest {
     string constant SQL = "SELECT * FROM test";
     bytes32 constant TABLE_ID = keccak256("test table");
 
-    uint256 public REQUEST_ID_1;
-    uint256 public REQUEST_ID_2;
+    uint256 constant REQUEST_ID_1 = 1;
+    uint256 constant REQUEST_ID_2 = 2;
 
     QueryOutput public QUERY_OUTPUT;
 
@@ -59,20 +62,6 @@ contract LagrangeQueryRouterTest is BaseTest {
         PLACEHOLDERS[1] = bytes32(uint256(2));
         PLACEHOLDERS[2] = bytes32(uint256(3));
 
-        REQUEST_ID_1 = uint256(
-            bytes32(
-                bytes.concat(randomBytes(2), bytes20(executor), randomBytes(10))
-            )
-        );
-
-        REQUEST_ID_2 = uint256(
-            bytes32(
-                bytes.concat(
-                    randomBytes(2), bytes20(executor2), randomBytes(10)
-                )
-            )
-        );
-
         QUERY_OUTPUT = QueryOutput({
             totalMatchedRows: 0,
             rows: new bytes[](0),
@@ -80,7 +69,8 @@ contract LagrangeQueryRouterTest is BaseTest {
         });
 
         // Deploy implementation and proxy
-        implementation = new LagrangeQueryRouter();
+        token = new TestERC20();
+        implementation = new LagrangeQueryRouter(token);
         TransparentUpgradeableProxy proxy = new TransparentUpgradeableProxy(
             address(implementation),
             owner,
@@ -100,25 +90,14 @@ contract LagrangeQueryRouterTest is BaseTest {
         vm.mockCall(
             client, abi.encodeWithSelector(ILPNClient.lpnCallback.selector), ""
         );
-        // Mock executor contracts to receive requests & make responses
-        // Encode executor address in requestID, see QE contract for more details
+        // Mock the default executor with zero proving fees.
         vm.mockCall(
             executor,
             abi.encodeWithSelector(IQueryExecutor.request.selector),
-            abi.encode(REQUEST_ID_1)
+            abi.encode(REQUEST_ID_1, 0)
         );
         vm.mockCall(
             executor,
-            abi.encodeWithSelector(IQueryExecutor.respond.selector),
-            abi.encode(client, CALLBACK_GAS_LIMIT, QUERY_OUTPUT)
-        );
-        vm.mockCall(
-            executor2,
-            abi.encodeWithSelector(IQueryExecutor.request.selector),
-            abi.encode(REQUEST_ID_2)
-        );
-        vm.mockCall(
-            executor2,
             abi.encodeWithSelector(IQueryExecutor.respond.selector),
             abi.encode(client, CALLBACK_GAS_LIMIT, QUERY_OUTPUT)
         );
@@ -136,8 +115,17 @@ contract LagrangeQueryRouterTest is BaseTest {
         );
     }
 
+    function test_Constructor_RevertsIf_InvalidToken() public {
+        vm.expectRevert(LagrangeQueryRouter.InvalidTokenAddress.selector);
+        new LagrangeQueryRouter(IERC20(address(0)));
+        vm.expectRevert(LagrangeQueryRouter.InvalidTokenAddress.selector);
+        new LagrangeQueryRouter(IERC20(stranger));
+    }
+
     function test_Initialize_Success() public view {
         assertEq(router.owner(), owner);
+        assertEq(address(router.getLAToken()), address(token));
+        assertEq(router.VERSION(), "2.0.0");
         assertEq(address(router.getDefaultQueryExecutor()), executor);
         assertTrue(router.getEnabledExecutors().length == 1);
     }
@@ -157,14 +145,16 @@ contract LagrangeQueryRouterTest is BaseTest {
     }
 
     function test_Request_Aggregation_Success() public {
+        vm.mockCallRevert(address(token), bytes(""), "unexpected token call");
         vm.prank(client);
-        vm.expectEmit();
+        vm.expectEmit(address(router));
         emit LagrangeQueryRouter.NewRequest(
             REQUEST_ID_1, address(executor), client
         );
-        router.request{value: GAS_FEE}(
+        uint256 requestId = router.request{value: GAS_FEE}(
             QUERY_HASH, CALLBACK_GAS_LIMIT, PLACEHOLDERS, START_BLOCK, END_BLOCK
         );
+        assertEq(requestId, REQUEST_ID_1);
     }
 
     function test_Request_LimitOffset_Success() public {
@@ -185,13 +175,25 @@ contract LagrangeQueryRouterTest is BaseTest {
     }
 
     function test_RequestTo_Success() public {
-        // enable second executor
+        uint256 provingFee = 42;
+        address collector = makeAddr("other collector");
         vm.prank(owner);
         router.setExecutorEnabled(IQueryExecutor(executor2), true);
+        vm.mockCall(
+            executor2,
+            abi.encodeWithSelector(IQueryExecutor.request.selector),
+            abi.encode(REQUEST_ID_2, provingFee)
+        );
+        vm.mockCall(
+            executor2,
+            abi.encodeWithSelector(IQueryExecutor.getFeeCollector.selector),
+            abi.encode(collector)
+        );
 
-        // Make request
-        vm.prank(client);
-        vm.expectEmit();
+        token.mint(client, provingFee);
+        vm.startPrank(client);
+        token.approve(address(router), provingFee);
+        vm.expectEmit(address(router));
         emit LagrangeQueryRouter.NewRequest(
             REQUEST_ID_2, address(executor2), client
         );
@@ -202,11 +204,14 @@ contract LagrangeQueryRouterTest is BaseTest {
             PLACEHOLDERS,
             START_BLOCK,
             END_BLOCK,
-            0,
-            0
+            10,
+            5
         );
+        vm.stopPrank();
 
         assertEq(requestId, REQUEST_ID_2);
+        assertEq(token.balanceOf(collector), provingFee);
+        assertEq(token.allowance(client, address(router)), 0);
     }
 
     function test_RequestTo_RevertsIf_ExecutorDisabled() public {

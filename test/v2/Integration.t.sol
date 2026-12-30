@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
-import {BaseTest} from "../BaseTest.t.sol";
 import {
-    DeployerTestHelper as Deployer
-} from "./test_helpers/DeployerTestHelper.sol";
+    IERC20Errors
+} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+import {TestERC20} from "../../src/mocks/TestERC20.sol";
+import {BaseTest} from "../BaseTest.t.sol";
+import {DeployerTestHelper} from "./test_helpers/DeployerTestHelper.sol";
 import {LagrangeQueryRouter} from "../../src/v2/LagrangeQueryRouter.sol";
 import {DatabaseManager} from "../../src/v2/DatabaseManager.sol";
 import {QueryExecutor} from "../../src/v2/QueryExecutor.sol";
@@ -15,10 +17,12 @@ import {
     QueryErrorCode
 } from "../../src/v2/Groth16VerifierExtension.sol";
 import {Vm} from "forge-std/Vm.sol";
-import {console} from "forge-std/console.sol";
 
 /// @dev This test is used to test the E2E integration of the contracts
 contract IntegrationTest is BaseTest {
+    uint96 constant PRICE = 0.01 ether;
+    TestERC20 public token;
+
     // Core protocol contracts
     LagrangeQueryRouter public router;
     DatabaseManager public dbManager;
@@ -38,10 +42,11 @@ contract IntegrationTest is BaseTest {
     bytes32[] public PLACEHOLDERS;
     uint256 public constant START_BLOCK = 1000;
     uint256 public constant END_BLOCK = 2000;
-    uint256 public constant GAS_FEE = 1 ether;
+    uint256 public constant RANGE = END_BLOCK - START_BLOCK + 1;
+    uint256 public constant PROVING_FEE = PRICE * RANGE;
+    uint256 public gasFee;
     QueryOutput public EXPECTED_OUTPUT;
     bytes32[] public RESPONSE_DATA;
-    uint256 public requestId;
 
     uint32 public constant CALLBACK_GAS_LIMIT = 100_000;
 
@@ -51,10 +56,11 @@ contract IntegrationTest is BaseTest {
         financeMultisig = makeAddr("financeMultisig");
         stranger = makeAddr("stranger");
 
+        token = new TestERC20();
         vm.recordLogs();
 
-        // Deploy all contracts using Deployer
-        new Deployer(engMultisig, financeMultisig);
+        // Use the test executor to skip proof verification.
+        new DeployerTestHelper(engMultisig, financeMultisig, token, PRICE);
 
         // Get the last emitted event
         Vm.Log[] memory entries = vm.getRecordedLogs();
@@ -87,9 +93,6 @@ contract IntegrationTest is BaseTest {
             error: QueryErrorCode.NoError
         });
         RESPONSE_DATA.push(bytes32(uint256(42)));
-    }
-
-    function test_ContractIntegration() public {
         // Register table in DatabaseManager
         vm.prank(engMultisig);
         dbManager.registerTable(TABLE_ID);
@@ -98,18 +101,28 @@ contract IntegrationTest is BaseTest {
         vm.prank(stranger);
         router.registerQuery(QUERY_HASH, TABLE_ID, TEST_SQL);
 
+        // Local chains use their own previous block as the proof block.
+        vm.roll(END_BLOCK + 1);
+        vm.fee(1 gwei);
+        gasFee = router.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, RANGE);
+        vm.deal(stranger, 1 ether);
+        token.mint(stranger, PROVING_FEE);
+    }
+
+    function test_ContractIntegration() public {
+        assertEq(router.getProvingFee(QUERY_HASH, RANGE), PROVING_FEE);
+        vm.startPrank(stranger);
+        token.approve(address(client), PROVING_FEE);
+
         // Assert fee collector balance is 0
         assertEq(address(feeCollector).balance, 0);
 
-        // Expect fee collector to receive GAS_FEE
+        // Expect fee collector to receive gasFee
         vm.expectEmit();
-        emit FeeCollector.NativeReceived(address(queryExecutor), GAS_FEE);
-
-        // Requests can only cover past blocks: move the chain past the requested range
-        vm.roll(END_BLOCK + 1);
+        emit FeeCollector.NativeReceived(address(queryExecutor), gasFee);
 
         // Make request from client
-        requestId = client.request{value: GAS_FEE}(
+        uint256 requestId = client.request{value: gasFee}(
             QUERY_HASH,
             uint256(CALLBACK_GAS_LIMIT),
             PLACEHOLDERS,
@@ -117,22 +130,157 @@ contract IntegrationTest is BaseTest {
             END_BLOCK
         );
 
-        // Expect client callback to be called
-        vm.expectCall(
-            address(client),
-            abi.encodeWithSelector(
-                LPNClientV2Example.lpnCallback.selector,
-                requestId,
-                EXPECTED_OUTPUT
-            )
-        );
+        vm.stopPrank();
+        assertEq(queryExecutor.getRequest(requestId).client, address(client));
+        assertEq(token.balanceOf(stranger), 0);
+        assertEq(token.balanceOf(address(client)), 0);
+        assertEq(token.balanceOf(address(router)), 0);
+        assertEq(token.balanceOf(address(feeCollector)), PROVING_FEE);
+        assertEq(token.allowance(address(client), address(router)), 0);
+        assertEq(address(feeCollector).balance, gasFee);
 
-        // Submit response
+        // The router catches callback failures, so check the client's event.
+        vm.expectEmit(address(client));
+        emit LPNClientV2Example.NewResponse(requestId, EXPECTED_OUTPUT);
         router.respond(requestId, queryExecutor, RESPONSE_DATA);
 
         // Withdraw fee collector balance
         vm.prank(financeMultisig);
         feeCollector.withdrawNative(financeMultisig);
-        assertEq(financeMultisig.balance, GAS_FEE);
+        assertEq(financeMultisig.balance, gasFee);
+        vm.prank(financeMultisig);
+        feeCollector.withdrawERC20(address(token), financeMultisig);
+        assertEq(token.balanceOf(financeMultisig), PROVING_FEE);
+    }
+
+    function test_Client_RejectsIncorrectGasFeeBeforePullingLA() public {
+        vm.startPrank(stranger);
+        token.approve(address(client), PROVING_FEE);
+        vm.expectCall(
+            address(token),
+            abi.encodeWithSelector(token.transferFrom.selector),
+            0
+        );
+        vm.expectRevert(LPNClientV2Example.IncorrectGasFee.selector);
+        client.request{value: gasFee - 1}(
+            QUERY_HASH, CALLBACK_GAS_LIMIT, PLACEHOLDERS, START_BLOCK, END_BLOCK
+        );
+        vm.expectRevert(LPNClientV2Example.IncorrectGasFee.selector);
+        client.request{value: gasFee + 1}(
+            QUERY_HASH, CALLBACK_GAS_LIMIT, PLACEHOLDERS, START_BLOCK, END_BLOCK
+        );
+        vm.stopPrank();
+        assertEq(token.balanceOf(stranger), PROVING_FEE);
+        assertEq(address(client).balance, 0);
+    }
+
+    function test_Request_SingleBlockChargesExactlyOneUnit() public {
+        vm.startPrank(stranger);
+        token.approve(address(router), PRICE);
+        _request(gasFee, END_BLOCK, END_BLOCK);
+        vm.stopPrank();
+        assertEq(token.balanceOf(address(feeCollector)), PRICE);
+        assertEq(token.balanceOf(stranger), PROVING_FEE - PRICE);
+    }
+
+    function test_Request_InsufficientETHLeavesLAUntouched() public {
+        vm.startPrank(stranger);
+        token.approve(address(router), PROVING_FEE);
+        vm.expectRevert(QueryExecutor.InsufficientFee.selector);
+        _request(gasFee - 1, START_BLOCK, END_BLOCK);
+        vm.stopPrank();
+
+        assertEq(token.balanceOf(stranger), PROVING_FEE);
+        assertEq(token.allowance(stranger, address(router)), PROVING_FEE);
+        assertEq(address(feeCollector).balance, 0);
+    }
+
+    function test_Request_RevertIf_NoApproval() public {
+        _assertRequestRollsBack(0);
+    }
+
+    function test_Request_RevertIf_ShortApproval() public {
+        _assertRequestRollsBack(PROVING_FEE - 1);
+    }
+
+    function _assertRequestRollsBack(uint256 allowance) private {
+        uint256 firstId = uint256(
+            keccak256(
+                abi.encode(uint256(1), address(queryExecutor), block.chainid)
+            )
+        );
+        vm.startPrank(stranger);
+        if (allowance != 0) token.approve(address(router), allowance);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IERC20Errors.ERC20InsufficientAllowance.selector,
+                address(router),
+                allowance,
+                PROVING_FEE
+            )
+        );
+        _request(gasFee, START_BLOCK, END_BLOCK);
+        assertEq(queryExecutor.getRequest(firstId).client, address(0));
+        assertEq(address(feeCollector).balance, 0);
+        assertEq(token.balanceOf(address(feeCollector)), 0);
+        assertEq(token.balanceOf(stranger), PROVING_FEE);
+        assertEq(token.allowance(stranger, address(router)), allowance);
+
+        token.approve(address(router), PROVING_FEE);
+        assertEq(_request(gasFee, START_BLOCK, END_BLOCK), firstId);
+        vm.stopPrank();
+    }
+
+    function test_Request_ApprovalSurvivesExecutorReplacement() public {
+        vm.prank(stranger);
+        token.approve(address(router), PROVING_FEE);
+
+        QueryExecutor replacement = new QueryExecutor(
+            engMultisig,
+            address(router),
+            address(dbManager),
+            payable(address(feeCollector)),
+            queryExecutor.getConfig()
+        );
+        vm.prank(engMultisig);
+        router.setDefaultQueryExecutor(replacement);
+
+        vm.prank(stranger);
+        uint256 id = router.request{value: gasFee}(
+            QUERY_HASH,
+            CALLBACK_GAS_LIMIT,
+            PLACEHOLDERS,
+            START_BLOCK,
+            END_BLOCK,
+            10,
+            1
+        );
+        assertEq(replacement.getRequest(id).client, stranger);
+        assertEq(queryExecutor.getRequest(id).client, address(0));
+        assertEq(token.balanceOf(address(feeCollector)), PROVING_FEE);
+        assertEq(token.allowance(stranger, address(router)), 0);
+    }
+
+    function test_Request_ZeroPriceAndSingleBlock() public {
+        assertEq(router.getProvingFee(QUERY_HASH, 1), PRICE);
+        QueryExecutor.Config memory config = queryExecutor.getConfig();
+        config.provingPricePerBlock = 0;
+        vm.prank(engMultisig);
+        queryExecutor.setConfig(config);
+        assertEq(router.getProvingFee(QUERY_HASH, 1), 0);
+        vm.prank(stranger);
+        uint256 id = _request(gasFee, START_BLOCK, START_BLOCK);
+        assertEq(queryExecutor.getRequest(id).client, stranger);
+        assertEq(token.balanceOf(address(feeCollector)), 0);
+        assertEq(address(feeCollector).balance, gasFee);
+    }
+
+    function _request(uint256 value, uint256 startBlock, uint256 endBlock)
+        private
+        returns (uint256)
+    {
+        return router.request{value: value}(
+            QUERY_HASH, CALLBACK_GAS_LIMIT, PLACEHOLDERS, startBlock, endBlock
+        );
     }
 }

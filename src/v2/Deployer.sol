@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.25;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {LagrangeQueryRouter} from "./LagrangeQueryRouter.sol";
 import {QueryExecutor} from "./QueryExecutor.sol";
 import {DatabaseManager} from "./DatabaseManager.sol";
@@ -11,7 +12,7 @@ import {
 import {LPNClientV2Example} from "./client/LPNClientV2Example.sol";
 
 /// @title Deployer
-/// @notice Deploys and configures the Lagrange protocol contracts then self-destructs
+/// @notice Deploys and configures the Lagrange protocol contracts
 /// @dev This is a one-time use contract that sets up the initial protocol deployment
 /// @dev This contract simplifies protocol deployment to a single transaction, rather
 /// than a multi-step process with multiple transactions
@@ -27,24 +28,29 @@ contract Deployer {
     /// @notice Reverts when a zero address is provided
     error ZeroAddress();
 
-    /// @notice Deploys and configures the Lagrange protocol contracts, then self-destructs
+    /// @notice Deploys and configures the Lagrange protocol contracts
     /// @param engMultisig The engineering multisig address
     /// @param financeMultisig The finance multisig address
-    constructor(address engMultisig, address financeMultisig) {
+    /// @param laToken Token the router collects for proving
+    /// @param provingPricePerBlock Initial price in LA wei per block
+    constructor(
+        address engMultisig,
+        address financeMultisig,
+        IERC20 laToken,
+        uint96 provingPricePerBlock
+    ) {
         if (engMultisig == address(0) || financeMultisig == address(0)) {
             revert ZeroAddress();
         }
 
-        // Deploy implementations
-        LagrangeQueryRouter routerImpl = new LagrangeQueryRouter();
+        LagrangeQueryRouter routerImpl = new LagrangeQueryRouter(laToken);
         DatabaseManager dbManagerImpl = new DatabaseManager();
 
-        // Deploy RouterProxy, but do not initialize it yet
+        // The router needs the executor address before it can be initialized.
         TransparentUpgradeableProxy routerProxy = new TransparentUpgradeableProxy(
             address(routerImpl), engMultisig, ""
         );
 
-        // Deploy and initialize DatabaseManagerProxy
         TransparentUpgradeableProxy dbManagerProxy = new TransparentUpgradeableProxy(
             address(dbManagerImpl),
             engMultisig,
@@ -53,23 +59,20 @@ contract Deployer {
             )
         );
 
-        // Deploy FeeCollector
         FeeCollector feeCollector = new FeeCollector(financeMultisig);
 
-        // Deploy QueryExecutor
         QueryExecutor queryExecutor = deployQueryExecutor(
             engMultisig,
             address(routerProxy),
             address(dbManagerProxy),
             payable(address(feeCollector)),
-            getDefaultFeeParams()
+            getDefaultFeeParams(provingPricePerBlock)
         );
 
         // Initialize Router, sets default queryExecutor
         LagrangeQueryRouter(address(routerProxy))
             .initialize(engMultisig, queryExecutor);
 
-        // Deploy LPNClientV2Example
         LPNClientV2Example lpnClientExample =
             new LPNClientV2Example(address(routerProxy));
 
@@ -89,7 +92,7 @@ contract Deployer {
     /// @param feeCollector The address of the fee collector contract
     /// @param config The configuration parameters for the query executor
     /// @return QueryExecutor A new QueryExecutor instance
-    /// @dev this is separated into it's own function so that it can be overridden for testing
+    /// @dev This is separated into its own function so that it can be overridden for testing.
     function deployQueryExecutor(
         address engMultisig,
         address routerProxy,
@@ -102,15 +105,10 @@ contract Deployer {
         );
     }
 
-    /// @notice Returns the default fee parameters for the current chain
-    /// @return config The default configuration parameters
-    /// @dev by default, there are:
-    ///                             * no protocol fees
-    ///                             * gas fee is 150% of the block.basefee at request time
-    ///                             * verification gas is 350k
-    ///                             * query price is 1,000 gwei / block, (around $135 for a 50K block query on mainnet with ETH at $2.6K)
-    /// @dev if the native fee is not ETH, then the queryPricePerBlock needs to be adjusted!!
-    function getDefaultFeeParams()
+    /// @notice Gas reimbursement uses 150% of the base fee and 350k verification gas.
+    /// @param provingPricePerBlock Initial price in LA wei per block
+    /// @return Default executor configuration for a fresh deployment
+    function getDefaultFeeParams(uint96 provingPricePerBlock)
         private
         pure
         returns (QueryExecutor.Config memory)
@@ -120,7 +118,7 @@ contract Deployer {
             baseFeePercentage: 150,
             verificationGas: 350_000,
             protocolFeePPT: 0,
-            queryPricePerBlock: 1_000,
+            provingPricePerBlock: provingPricePerBlock,
             protocolFeeFixed: 0
         });
     }

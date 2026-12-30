@@ -7,14 +7,11 @@ import {
 } from "./test_helpers/QueryExecutorTestHelper.sol";
 import {QueryExecutor} from "../../src/v2/QueryExecutor.sol";
 import {
-    QueryInput,
     QueryOutput,
     QueryErrorCode
 } from "../../src/v2/Groth16VerifierExtension.sol";
 import {DatabaseManager} from "../../src/v2/DatabaseManager.sol";
-import {FeeCollector} from "../../src/v2/FeeCollector.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable2Step.sol";
-import {console} from "forge-std/console.sol";
 
 contract QueryExecutorTest is BaseTest {
     QueryExecutorTestHelper public executor;
@@ -28,7 +25,10 @@ contract QueryExecutorTest is BaseTest {
     bytes32 constant QUERY_HASH = keccak256("query");
     uint256 constant TEST_START_BLOCK = 1000;
     uint256 constant TEST_END_BLOCK = 2000;
-    uint256 FEE;
+    uint96 constant PRICE = 0.01 ether;
+    uint256 constant RANGE = TEST_END_BLOCK - TEST_START_BLOCK + 1;
+    uint256 constant PROVING_FEE = PRICE * RANGE;
+    uint256 gasFee;
 
     bytes32[] PLACEHOLDERS;
     bytes32[] RESPONSE_DATA;
@@ -52,7 +52,7 @@ contract QueryExecutorTest is BaseTest {
             baseFeePercentage: 100,
             verificationGas: 0,
             protocolFeePPT: 0,
-            queryPricePerBlock: 0,
+            provingPricePerBlock: PRICE,
             protocolFeeFixed: 0
         });
 
@@ -84,11 +84,7 @@ contract QueryExecutorTest is BaseTest {
         // getFee() relies on the basefee, so we must set it to non-zero
         vm.fee(1 gwei);
 
-        FEE = executor.getFee(
-            QUERY_HASH,
-            CALLBACK_GAS_LIMIT,
-            TEST_END_BLOCK - TEST_START_BLOCK + 1
-        );
+        gasFee = executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, RANGE);
     }
 
     function test_Constructor_SetsChainSpecificValues() public {
@@ -169,50 +165,24 @@ contract QueryExecutorTest is BaseTest {
         QueryExecutorTestHelper exec = new QueryExecutorTestHelper(
             owner, router, dbManager, feeCollector, config
         );
-        uint256 fee = exec.getFee(
-            QUERY_HASH,
-            CALLBACK_GAS_LIMIT,
-            TEST_END_BLOCK - TEST_START_BLOCK + 1
-        );
-
-        vm.expectEmit(false, true, true, true); // IDs are pseudo-random so don't test it
-        emit QueryExecutor.NewRequest(
-            0,
-            QUERY_HASH,
-            client,
-            PLACEHOLDERS,
-            TEST_START_BLOCK,
-            TEST_END_BLOCK,
-            10,
-            100,
-            fee,
-            block.number - 1
-        );
-
-        vm.prank(router);
-        uint256 id = exec.request{value: fee}(
-            client,
-            QUERY_HASH,
-            CALLBACK_GAS_LIMIT,
-            PLACEHOLDERS,
-            TEST_START_BLOCK,
-            TEST_END_BLOCK,
-            10,
-            100
-        );
-
+        uint256 localGasFee = exec.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, RANGE);
+        uint256 id = _requestAndCheckFees(exec, localGasFee, 1);
         QueryExecutor.QueryRequest memory request = exec.getRequest(id);
         assertEq(request.input.blockHash, blockhash(block.number - 1));
         assertNotEq(request.input.blockHash, bytes32(0));
     }
 
-    function test_Request_Success() public {
-        vm.prank(router);
-
-        // Expect NewRequest event
-        vm.expectEmit(false, true, true, true); // IDs are pseudo-random so don't test it
+    function _requestAndCheckFees(
+        QueryExecutorTestHelper exec,
+        uint256 ethFee,
+        uint256 nonce
+    ) private returns (uint256 id) {
+        // The relayer matches the emitted ID to the ID returned to the router.
+        uint256 expectedId =
+            uint256(keccak256(abi.encode(nonce, address(exec), block.chainid)));
+        vm.expectEmit(address(exec));
         emit QueryExecutor.NewRequest(
-            0,
+            expectedId,
             QUERY_HASH,
             client,
             PLACEHOLDERS,
@@ -220,11 +190,14 @@ contract QueryExecutorTest is BaseTest {
             TEST_END_BLOCK,
             10,
             100,
-            FEE,
-            block.number - 1
+            ethFee,
+            block.number - 1,
+            PROVING_FEE
         );
 
-        uint256 id = executor.request{value: FEE}(
+        uint256 provingFee;
+        vm.prank(router);
+        (id, provingFee) = exec.request{value: ethFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -234,6 +207,13 @@ contract QueryExecutorTest is BaseTest {
             10,
             100
         );
+
+        assertEq(id, expectedId);
+        assertEq(provingFee, PROVING_FEE);
+    }
+
+    function test_Request_Success() public {
+        uint256 id = _requestAndCheckFees(executor, gasFee, 1);
 
         // Check request data
         QueryExecutor.QueryRequest memory request = executor.getRequest(id);
@@ -251,31 +231,18 @@ contract QueryExecutorTest is BaseTest {
             keccak256(abi.encode(PLACEHOLDERS))
         );
 
-        // Entire fee should be forwarded to fee collector
-        assertEq(feeCollector.balance, FEE);
+        // The executor forwards the ETH fee to the collector.
+        assertEq(feeCollector.balance, gasFee);
         assertEq(address(executor).balance, 0);
 
-        // Make a 2nd request
-        vm.prank(router);
-        uint256 id2 = executor.request{value: FEE}(
-            client,
-            QUERY_HASH,
-            CALLBACK_GAS_LIMIT,
-            PLACEHOLDERS,
-            TEST_START_BLOCK,
-            TEST_END_BLOCK,
-            10,
-            100
-        );
-
-        // QE generates a new id for each request
+        uint256 id2 = _requestAndCheckFees(executor, gasFee, 2);
         assertNotEq(id, id2);
     }
 
     function test_Request_RevertIf_NotCalledByRouter() public {
         vm.prank(stranger);
         vm.expectRevert(QueryExecutor.OnlyRouter.selector);
-        executor.request{value: FEE}(
+        executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -305,7 +272,7 @@ contract QueryExecutorTest is BaseTest {
     function test_Request_RevertIf_InvalidRange() public {
         vm.prank(router);
         vm.expectRevert(QueryExecutor.QueryInvalidRange.selector);
-        executor.request{value: FEE}(
+        executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -323,7 +290,7 @@ contract QueryExecutorTest is BaseTest {
 
         // Max range + 1 should revert
         vm.expectRevert(QueryExecutor.QueryGreaterThanMaxRange.selector);
-        executor.request{value: FEE}(
+        executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -341,7 +308,7 @@ contract QueryExecutorTest is BaseTest {
         uint256 futureBlock = block.number + 1;
         vm.prank(router);
         vm.expectRevert(QueryExecutor.QueryAfterCurrentBlock.selector);
-        executor.request{value: FEE}(
+        executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -353,18 +320,21 @@ contract QueryExecutorTest is BaseTest {
         );
     }
 
-    function test_Request_RevertIf_QueryNotRegistered() public {
-        // Mock the dbManager to return false for all queries
+    function test_InactiveQuery_RevertsOnQuotesAndRequest() public {
         vm.mockCall(
-            address(dbManager),
+            dbManager,
             abi.encodeWithSelector(DatabaseManager.isQueryActive.selector),
             abi.encode(false)
         );
 
         vm.expectRevert(QueryExecutor.InvalidQuery.selector);
-        vm.prank(router);
+        executor.getProvingFee(QUERY_HASH, RANGE);
+        vm.expectRevert(QueryExecutor.InvalidQuery.selector);
+        executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, RANGE);
 
-        executor.request{value: FEE}(
+        vm.prank(router);
+        vm.expectRevert(QueryExecutor.InvalidQuery.selector);
+        executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -379,7 +349,7 @@ contract QueryExecutorTest is BaseTest {
     function test_Respond_Success() public {
         // Make request
         vm.startPrank(router);
-        uint256 id = executor.request{value: FEE}(
+        (uint256 id,) = executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -420,7 +390,7 @@ contract QueryExecutorTest is BaseTest {
 
     function test_Respond_RevertIf_NotCalledByRouter() public {
         vm.prank(router);
-        uint256 id = executor.request{value: FEE}(
+        (uint256 id,) = executor.request{value: gasFee}(
             client,
             QUERY_HASH,
             CALLBACK_GAS_LIMIT,
@@ -442,7 +412,7 @@ contract QueryExecutorTest is BaseTest {
             baseFeePercentage: 999,
             verificationGas: 123_456,
             protocolFeePPT: 22,
-            queryPricePerBlock: 9_876,
+            provingPricePerBlock: 9_876,
             protocolFeeFixed: 123
         });
 
@@ -507,19 +477,42 @@ contract QueryExecutorTest is BaseTest {
         assertEq(newFee, (oldFee * 11) / 10);
     }
 
-    function test_GetFee_QueryPricePerBlock_IncreasesFee_Success() public {
-        uint256 oldFee = executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 100);
-        assertGt(oldFee, 0);
-
-        // Set query price per block
-        QueryExecutor.Config memory newConfig = config;
-        newConfig.queryPricePerBlock = 3;
+    function test_GetFee_IgnoresProvingPriceAndRange() public {
+        assertEq(gasFee, 1 gwei * uint256(CALLBACK_GAS_LIMIT));
+        config.provingPricePerBlock = type(uint96).max;
         vm.prank(owner);
-        executor.setConfig(newConfig);
+        executor.setConfig(config);
 
-        // Fee should increase by (blockRange * queryPricePerBlock * 1 gwei)
-        uint256 newFee = executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 100);
-        assertEq(newFee, oldFee + (100 * 3 * 1 gwei));
+        assertEq(executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 1), gasFee);
+        assertEq(
+            executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 50_000), gasFee
+        );
+    }
+
+    function testFuzz_GetProvingFee_LAWeiPerBlock(uint96 price, uint24 range)
+        public
+    {
+        config.provingPricePerBlock = price;
+        config.protocolFeePPT = 100;
+        config.protocolFeeFixed = 1234;
+        vm.prank(owner);
+        executor.setConfig(config);
+
+        assertEq(
+            executor.getProvingFee(QUERY_HASH, range), uint256(price) * range
+        );
+    }
+
+    function test_GetFee_RoundsGasBeforeProtocolFee() public {
+        // Preserve the legacy ETH rounding even when both divisions have remainders.
+        vm.fee(1);
+        config.baseFeePercentage = 150;
+        config.protocolFeePPT = 200;
+        config.protocolFeeFixed = 7;
+        vm.prank(owner);
+        executor.setConfig(config);
+        // floor(3 * 150 / 100) = 4, then floor(4 * 1200 / 1000) + 7 = 11.
+        assertEq(executor.getFee(QUERY_HASH, 3, 100), 11);
     }
 
     function test_GetFee_ProtocolFeeFixed_IncreasesFee_Success() public {
@@ -537,29 +530,13 @@ contract QueryExecutorTest is BaseTest {
         assertEq(newFee, oldFee + 1234);
     }
 
-    function test_GetFee_QueryRange_IncreasesFee_Success() public {
-        // Set prices to only charge for the query (no gas charge)
-        QueryExecutor.Config memory newConfig = config;
-        newConfig.baseFeePercentage = 0;
-        newConfig.queryPricePerBlock = 1;
-        vm.prank(owner);
-        executor.setConfig(newConfig);
-
-        uint256 oldFee = executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 100);
-        assertGt(oldFee, 0);
-
-        // Fee should double
-        uint256 newFee = executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 200);
-        assertEq(newFee, oldFee * 2);
-    }
-
     function test_GetFee_CallbackGasLimit_IncreasesFee_Success() public view {
         uint256 oldFee = executor.getFee(QUERY_HASH, CALLBACK_GAS_LIMIT, 100);
         assertGt(oldFee, 0);
 
         // Fee should double
         uint256 newFee =
-            executor.getFee(QUERY_HASH, 2 * CALLBACK_GAS_LIMIT, 200);
+            executor.getFee(QUERY_HASH, 2 * CALLBACK_GAS_LIMIT, 100);
         assertEq(newFee, oldFee * 2);
     }
 
