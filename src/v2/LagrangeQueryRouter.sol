@@ -5,6 +5,10 @@ import {IDatabaseManager} from "./interfaces/IDatabaseManager.sol";
 import {ILagrangeQueryRouter} from "./interfaces/ILagrangeQueryRouter.sol";
 import {IQueryExecutor} from "./interfaces/IQueryExecutor.sol";
 import {QueryOutput} from "./Groth16VerifierExtension.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {
+    SafeERC20
+} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IVersioned} from "../interfaces/IVersioned.sol";
 
 import {
@@ -28,9 +32,13 @@ contract LagrangeQueryRouter is
     Ownable2StepUpgradeable
 {
     using EnumerableSet for EnumerableSet.AddressSet;
+    using SafeERC20 for IERC20;
+
+    /// @notice Token approved by requesters for proving fees
+    IERC20 private immutable LA_TOKEN;
 
     /// @notice The semantic version of the contract
-    string public constant VERSION = "1.0.0";
+    string public constant VERSION = "2.0.0";
 
     /// @notice The default QueryExecutor contract
     /// @dev This is only used to route incoming requests, responses are routed by the address embedded in the requestId
@@ -71,8 +79,14 @@ contract LagrangeQueryRouter is
     /// @notice Error thrown when trying to disable the default executor
     error CannotDisableDefaultExecutor();
 
+    /// @notice The supplied LA token address has no code
+    error InvalidTokenAddress();
+
     /// @notice We disable initializers to prevent the initializer from being called directly on the implementation contract
-    constructor() {
+    /// @param laToken Token approved by callers for proving fees
+    constructor(IERC20 laToken) {
+        if (address(laToken).code.length == 0) revert InvalidTokenAddress();
+        LA_TOKEN = laToken;
         _disableInitializers();
     }
 
@@ -187,7 +201,9 @@ contract LagrangeQueryRouter is
         uint256 limit,
         uint256 offset
     ) private returns (uint256) {
-        uint256 requestId = executor.request{value: msg.value}(
+        (uint256 requestId, uint256 provingFee) = executor.request{
+            value: msg.value
+        }(
             msg.sender,
             queryHash,
             callbackGasLimit,
@@ -197,6 +213,13 @@ contract LagrangeQueryRouter is
             limit,
             offset
         );
+
+        // A failed pull also reverts the request and its ETH transfer.
+        if (provingFee != 0) {
+            LA_TOKEN.safeTransferFrom(
+                msg.sender, executor.getFeeCollector(), provingFee
+            );
+        }
 
         emit NewRequest(requestId, address(executor), msg.sender);
 
@@ -243,11 +266,21 @@ contract LagrangeQueryRouter is
             .registerQuery(hash, tableID, sql);
     }
 
-    /// @notice Returns the fee for a query
-    /// @param queryHash The hash of the query
-    /// @param callbackGasLimit The gas limit for the callback
-    /// @param blockRange The number of blocks to query
-    /// @return fee The fee for the query
+    /// @inheritdoc ILagrangeQueryRouter
+    function getLAToken() external view returns (IERC20) {
+        return LA_TOKEN;
+    }
+
+    /// @inheritdoc ILagrangeQueryRouter
+    function getProvingFee(bytes32 queryHash, uint256 blockRange)
+        external
+        view
+        returns (uint256)
+    {
+        return s_defaultQueryExecutor.getProvingFee(queryHash, blockRange);
+    }
+
+    /// @inheritdoc ILagrangeQueryRouter
     function getFee(
         bytes32 queryHash,
         uint256 callbackGasLimit,

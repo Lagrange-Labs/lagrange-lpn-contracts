@@ -19,7 +19,7 @@ import {IDatabaseManager} from "./interfaces/IDatabaseManager.sol";
 /// @title QueryExecutor
 /// @notice The contract that handles requesting and responding to queries
 /// @dev Requests & responses are forwarded to this contract from the router contract
-/// @dev Although this contract collects fees, it does not store them. The fees are transferred to the FeeCollector contract.
+/// @dev The executor forwards ETH and the router collects LA for the same FeeCollector.
 contract QueryExecutor is
     Groth16VerifierExtension,
     Ownable2Step,
@@ -34,13 +34,13 @@ contract QueryExecutor is
     }
 
     struct Config {
-        uint8 protocolFeePPT; // an optional fraction of the gas & query fee to charge for the protocol (in parts per thousand)
+        uint8 protocolFeePPT; // an optional fraction of the ETH gas fee to charge for the protocol (in parts per thousand)
         uint16 baseFeePercentage; // the percentage of the current base fee to use for fulfillment gas price
         // should be close to 100 for chains with low gas price volatility
         uint24 verificationGas; // the static gas cost of verifying the snark and other accounting logic
-        uint24 queryPricePerBlock; // the price of a query per block
         uint24 protocolFeeFixed; // an optional fixed fee to charge for the protocol, in wei
         uint24 maxQueryRange; // the maximum number of blocks a query can be computed over
+        uint96 provingPricePerBlock; // LA wei per block, including both endpoints
     }
 
     /// @dev not all L2s support reading the L1 blockhash. For those that can't we disable the blockhash verification
@@ -69,9 +69,10 @@ contract QueryExecutor is
     /// @param endBlock The ending block for the computation.
     /// @param limit The limit for the query. (0 = no limit)
     /// @param offset The offset for the query. (0 = no offset)
-    /// @param fee The gas fee paid for the request.
+    /// @param fee The total ETH paid for the request, in wei.
     /// @param proofBlock The requested block for the proof to be computed against.
     ///                   Currently required for OP Stack chains
+    /// @param provingFee The amount the router collects in LA wei.
     event NewRequest(
         uint256 indexed requestId,
         bytes32 indexed queryHash,
@@ -82,7 +83,8 @@ contract QueryExecutor is
         uint256 limit,
         uint256 offset,
         uint256 fee,
-        uint256 proofBlock
+        uint256 proofBlock,
+        uint256 provingFee
     );
 
     /// @notice Event emitted when a response is received.
@@ -98,7 +100,7 @@ contract QueryExecutor is
     error QueryAfterCurrentBlock();
 
     /// @notice Error thrown when attempting to query a range that exceeds the maximum allowed range.
-    /// @dev endBlock - startBlock > MAX_QUERY_RANGE
+    /// @dev endBlock - startBlock + 1 > maxQueryRange
     error QueryGreaterThanMaxRange();
 
     /// @notice Error thrown when attempting to query an invalid range.
@@ -167,22 +169,24 @@ contract QueryExecutor is
         uint256 endBlock,
         uint256 limit,
         uint256 offset
-    ) external payable onlyRouter returns (uint256) {
-        Config memory config = s_config;
-
-        _validateQueryRange(startBlock, endBlock, config.maxQueryRange);
+    )
+        external
+        payable
+        onlyRouter
+        returns (uint256 requestId, uint256 provingFee)
+    {
+        _validateQueryRange(startBlock, endBlock, s_config.maxQueryRange);
 
         {
-            // Note: getFee will also verify that the query hash is valid
-            uint256 fee =
-                getFee(queryHash, callbackGasLimit, endBlock - startBlock + 1);
-
-            if (msg.value < fee) {
+            uint256 blockRange = endBlock - startBlock + 1;
+            // getFee also checks that the query is active.
+            if (msg.value < getFee(queryHash, callbackGasLimit, blockRange)) {
                 revert InsufficientFee();
             }
+            provingFee = _provingFee(blockRange);
         }
 
-        uint256 requestId = uint256(
+        requestId = uint256(
             keccak256(
                 abi.encode(++s_requestIDNonce, address(this), block.chainid)
             )
@@ -220,10 +224,9 @@ contract QueryExecutor is
             limit,
             offset,
             msg.value,
-            L1BlockNumber()
+            L1BlockNumber(),
+            provingFee
         );
-
-        return requestId;
     }
 
     /// @inheritdoc IQueryExecutor
@@ -288,40 +291,50 @@ contract QueryExecutor is
         return address(DB_MANAGER);
     }
 
-    /// @notice Get the fee collector contract address
-    /// @return feeCollector The fee collector contract address
+    /// @inheritdoc IQueryExecutor
     function getFeeCollector() external view returns (address) {
         return FEE_COLLECTOR;
     }
 
-    /// @notice Get the current fee for a query
-    /// @param queryHash The hash of the query
-    /// @param callbackGasLimit The gas limit for the callback
-    /// @param blockRange The range of blocks to query
-    /// @return fee The fee, in wei, for the query
+    /// @inheritdoc IQueryExecutor
     function getFee(
         bytes32 queryHash,
         uint256 callbackGasLimit,
-        uint256 blockRange
-    ) public view returns (uint256) {
-        if (!DB_MANAGER.isQueryActive(queryHash)) {
-            revert InvalidQuery();
-        }
+        uint256 /* blockRange */
+    )
+        public
+        view
+        returns (uint256)
+    {
+        _requireActiveQuery(queryHash);
         Config memory config = s_config;
-        // more human readable version of the fee calculation below:
-        // paymentAmount =
-        //                 (
-        //                   gasPrice * (verificationGas + callbackGas)
-        //                   + blockRange * queryPricePerBlock
-        //                 ) * (1 + protocolFeePercent)
-        //                 + flatFee
-        return (((((block.basefee
-                                * config.baseFeePercentage
-                                * (config.verificationGas + callbackGasLimit))
-                            / 100
-                            + (config.queryPricePerBlock * blockRange * 1 gwei))
-                        * (1_000 + config.protocolFeePPT))
-                    / 1_000) + config.protocolFeeFixed);
+        uint256 gasFee = block.basefee * config.baseFeePercentage
+            * (config.verificationGas + callbackGasLimit) / 100;
+        return gasFee * (1_000 + config.protocolFeePPT) / 1_000
+            + config.protocolFeeFixed;
+    }
+
+    /// @inheritdoc IQueryExecutor
+    function getProvingFee(bytes32 queryHash, uint256 blockRange)
+        external
+        view
+        returns (uint256)
+    {
+        _requireActiveQuery(queryHash);
+        return _provingFee(blockRange);
+    }
+
+    /// @notice Reverts if the query is inactive
+    /// @param queryHash The hash of the query
+    function _requireActiveQuery(bytes32 queryHash) private view {
+        if (!DB_MANAGER.isQueryActive(queryHash)) revert InvalidQuery();
+    }
+
+    /// @notice Calculates the proving fee for an inclusive block range
+    /// @param blockRange The number of blocks in the query
+    /// @return The amount in LA wei
+    function _provingFee(uint256 blockRange) private view returns (uint256) {
+        return uint256(s_config.provingPricePerBlock) * blockRange;
     }
 
     /// @notice Private function to validate the query range
